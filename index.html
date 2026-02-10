@@ -1,1 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>D&D Combat Tracker</title>
+  <style>
+    :root{
+      --bg:#0f1115; --panel:#151924; --text:#e7eaf0; --muted:#9aa3b2; --border:#262c3b;
+      --accent:#7aa2ff; --danger:#ff6b6b; --ok:#40c463;
+    }
+    *{ box-sizing:border-box; }
+    body{ margin:0; font-family:system-ui, Segoe UI, Roboto, Arial, sans-serif; background:var(--bg); color:var(--text); }
+    .container{ max-width:1100px; margin:0 auto; padding:20px; }
+    header{ display:flex; gap:16px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; margin-bottom:16px; }
+    h1{ margin:0; font-size:24px; }
+    h2{ margin:0 0 12px 0; font-size:18px; }
+    .sub{ margin-top:6px; color:var(--muted); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .dot{ opacity:0.5; }
+    .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+    button, select, input, textarea, .fileBtn{
+      border:1px solid var(--border);
+      background:#0f1320;
+      color:var(--text);
+      padding:8px 10px;
+      border-radius:10px;
+      font-size:14px;
+    }
+    button{ cursor:pointer; }
+    button:disabled{ opacity:0.5; cursor:not-allowed; }
+    button.primary{ border-color: rgba(122,162,255,0.6); background: rgba(122,162,255,0.15); }
+    button.danger{ border-color: rgba(255,107,107,0.6); background: rgba(255,107,107,0.12); }
+    button.ok{ border-color: rgba(64,196,99,0.6); background: rgba(64,196,99,0.12); }
+
+    .fileBtn{
+      position:relative; overflow:hidden; cursor:pointer;
+      display:inline-flex; align-items:center; gap:8px;
+    }
+    .fileBtn input[type="file"]{ position:absolute; inset:0; opacity:0; cursor:pointer; }
+
+    .panel{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:14px;
+      margin-bottom:16px;
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap:10px;
+    }
+    .field label{ display:block; margin-bottom:6px; color:var(--muted); font-size:12px; }
+    .span2{ grid-column: span 2; }
+    @media (max-width: 1000px){
+      .grid{ grid-template-columns: repeat(2, 1fr); }
+      .span2{ grid-column: span 2; }
+    }
+
+    .listHeader{
+      display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap;
+    }
+    .controls{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .empty{ color:var(--muted); padding:18px 8px; }
+
+    .table{ display:flex; flex-direction:column; gap:10px; margin-top:10px; }
+    .row{
+      display:grid;
+      grid-template-columns: 2.2fr 0.7fr 1fr 0.8fr 0.9fr 1.6fr;
+      gap:10px;
+      padding:10px;
+      border-radius:14px;
+      border:1px solid var(--border);
+      background:#0e1220;
+    }
+    .row:hover{ border-color: rgba(122,162,255,0.35); }
+    .row.active{ outline:2px solid rgba(122,162,255,0.35); }
+    .row.down{ opacity:0.75; }
+    @media (max-width: 1000px){
+      .row{ grid-template-columns: 1fr; }
+    }
+
+    .cell label{ display:block; margin-bottom:6px; color:var(--muted); font-size:12px; }
+    .inline{ width:100%; margin-top:6px; }
+    .hpLine{ display:flex; align-items:center; gap:6px; }
+    .hpLine input{ width:100%; }
+    .slash{ opacity:0.6; }
+
+    .badgeRow{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .badge{
+      font-size:12px;
+      padding:3px 8px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      color:var(--muted);
+      user-select:none;
+    }
+    .badge.pc{ border-color: rgba(122,162,255,0.5); color: rgba(122,162,255,0.95); }
+    .badge.enemy{ border-color: rgba(255,107,107,0.5); color: rgba(255,107,107,0.95); }
+    .badge.npc{ border-color: rgba(64,196,99,0.5); color: rgba(64,196,99,0.95); }
+    .badge.turn{ border-color: rgba(122,162,255,0.5); color: var(--text); background: rgba(122,162,255,0.12); }
+    .badge.downBadge{ border-color: rgba(255,107,107,0.5); color: var(--text); background: rgba(255,107,107,0.12); }
+
+    .rowActions{ display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
+    .rowActions button{ width:44px; padding:8px 0; display:inline-flex; justify-content:center; align-items:center; }
+
+    .footerHint{ margin-top:10px; color:var(--muted); font-size:13px; display:flex; gap:10px; flex-wrap:wrap; }
+    .small{ font-size:12px; color:var(--muted); }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>D&D Combat Tracker</h1>
+        <div class="sub">
+          <span>Round: <strong id="round">1</strong></span>
+          <span class="dot">•</span>
+          <span>Combatants: <strong id="count">0</strong></span>
+          <span class="dot">•</span>
+          <span class="small">Autosaves locally in this browser</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="prevBtn">◀ Prev</button>
+        <button id="nextBtn">Next ▶</button>
+        <button id="exportBtn">Export</button>
+        <label class="fileBtn">Import
+          <input id="importFile" type="file" accept="application/json" />
+        </label>
+        <button id="resetBtn" class="danger">Reset</button>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2>Add Combatant</h2>
+      <div class="grid">
+        <div class="field">
+          <label>Name</label>
+          <input id="nameInput" placeholder='Ex: "Goblin" or "Sovereign"' />
+        </div>
+
+        <div class="field">
+          <label>Type</label>
+          <select id="typeInput">
+            <option value="Enemy" selected>Enemy</option>
+            <option value="PC">PC</option>
+            <option value="NPC">NPC</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Initiative</label>
+          <input id="initInput" inputmode="numeric" value="10" />
+        </div>
+
+        <div class="field">
+          <label>Max HP</label>
+          <input id="maxHpInput" inputmode="numeric" value="10" />
+        </div>
+
+        <div class="field">
+          <label>Current HP</label>
+          <input id="curHpInput" inputmode="numeric" value="10" />
+        </div>
+
+        <div class="field">
+          <label>Status</label>
+          <input id="statusInput" placeholder="Ex: Poisoned, Prone" />
+        </div>
+
+        <div class="field span2">
+          <label>Notes</label>
+          <input id="notesInput" placeholder="Optional notes" />
+        </div>
+
+        <div class="field">
+          <label>&nbsp;</label>
+          <button id="addBtn" class="primary">Add</button>
+        </div>
+      </div>
+      <div class="small" style="margin-top:10px;">
+        Tip: Press Enter in the Name field to add quickly.
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="listHeader">
+        <h2>Turn Order</h2>
+        <div class="controls">
+          <select id="filterInput">
+            <option value="All" selected>All</option>
+            <option value="PC">PC</option>
+            <option value="Enemy">Enemy</option>
+            <option value="NPC">NPC</option>
+          </select>
+          <input id="searchInput" placeholder="Search name, status, notes..." />
+          <button id="sortBtn" class="ok">Re-sort</button>
+        </div>
+      </div>
+
+      <div id="empty" class="empty">Add combatants to begin.</div>
+      <div id="table" class="table" style="display:none;"></div>
+
+      <div id="hint" class="footerHint" style="display:none;"></div>
+    </section>
+  </div>
+
+  <script>
+    "use strict";
+
+    const STORAGE_KEY = "dnd_combat_tracker_plain_v1";
+
+    function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
+    function uuid(){ return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`; }
+
+    function sortByInitiativeDesc(items){
+      return [...items].sort((a,b) => {
+        if (b.initiative !== a.initiative) return b.initiative - a.initiative;
+        return a.displayName.localeCompare(b.displayName);
+      });
+    }
+
+    function nextDisplayName(baseName, existingDisplayNames){
+      const escaped = baseName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`^${escaped}\\s+(\\d+)$`, "i");
+      let maxNum = 0;
+      for (const name of existingDisplayNames){
+        const m = name.match(re);
+        if (m){
+          const val = Number(m[1]);
+          if (!Number.isNaN(val)) maxNum = Math.max(maxNum, val);
+        }
+      }
+      return `${baseName} ${maxNum + 1}`;
+    }
+
+    function loadState(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      }catch{ return null; }
+    }
+    function saveState(state){
+      try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch{}
+    }
+    function clearState(){
+      try{ localStorage.removeItem(STORAGE_KEY); }catch{}
+    }
+
+    const state = loadState() ?? {
+      combatants: [],
+      activeId: null,
+      round: 1
+    };
+
+    // DOM
+    const roundEl = document.getElementById("round");
+    const countEl = document.getElementById("count");
+
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const exportBtn = document.getElementById("exportBtn");
+    const importFile = document.getElementById("importFile");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const nameInput = document.getElementById("nameInput");
+    const typeInput = document.getElementById("typeInput");
+    const initInput = document.getElementById("initInput");
+    const maxHpInput = document.getElementById("maxHpInput");
+    const curHpInput = document.getElementById("curHpInput");
+    const statusInput = document.getElementById("statusInput");
+    const notesInput = document.getElementById("notesInput");
+    const addBtn = document.getElementById("addBtn");
+
+    const filterInput = document.getElementById("filterInput");
+    const searchInput = document.getElementById("searchInput");
+    const sortBtn = document.getElementById("sortBtn");
+
+    const emptyEl = document.getElementById("empty");
+    const tableEl = document.getElementById("table");
+    const hintEl = document.getElementById("hint");
+
+    function ensureActive(){
+      const sorted = sortByInitiativeDesc(state.combatants);
+      if (sorted.length === 0){
+        state.activeId = null;
+        state.round = 1;
+        return;
+      }
+      if (!state.activeId || !sorted.some(c => c.id === state.activeId)){
+        state.activeId = sorted[0].id;
+      }
+      if (!Number.isFinite(state.round) || state.round < 1) state.round = 1;
+    }
+
+    function addCombatant(){
+      const baseName = nameInput.value.trim();
+      if (!baseName) return;
+
+      const type = typeInput.value;
+      const initiative = Number(initInput.value);
+      const maxHp = Math.max(0, Number(maxHpInput.value));
+      const curHp = clamp(Number(curHpInput.value), 0, maxHp);
+
+      const existingNames = state.combatants.map(c => c.displayName);
+      const displayName = (type === "Enemy")
+        ? nextDisplayName(baseName, existingNames)
+        : baseName;
+
+      state.combatants.push({
+        id: uuid(),
+        baseName,
+        displayName,
+        type,
+        initiative: Number.isFinite(initiative) ? initiative : 10,
+        maxHp: Number.isFinite(maxHp) ? maxHp : 0,
+        currentHp: Number.isFinite(curHp) ? curHp : 0,
+        status: statusInput.value.trim(),
+        notes: notesInput.value.trim(),
+        pendingAmount: 5
+      });
+
+      // Clear name, keep type for rapid entry
+      nameInput.value = "";
+      statusInput.value = "";
+      notesInput.value = "";
+      nameInput.focus();
+
+      ensureActive();
+      persistAndRender();
+    }
+
+    function removeCombatant(id){
+      const idx = state.combatants.findIndex(c => c.id === id);
+      if (idx >= 0) state.combatants.splice(idx, 1);
+      if (state.activeId === id) state.activeId = null;
+      ensureActive();
+      persistAndRender();
+    }
+
+    function updateCombatant(id, patch){
+      const c = state.combatants.find(x => x.id === id);
+      if (!c) return;
+      Object.assign(c, patch);
+
+      // If max HP changed, clamp current HP
+      if (patch.maxHp !== undefined){
+        c.maxHp = Math.max(0, Number(c.maxHp) || 0);
+        c.currentHp = clamp(Number(c.currentHp) || 0, 0, c.maxHp);
+      }
+      if (patch.currentHp !== undefined){
+        c.currentHp = clamp(Number(c.currentHp) || 0, 0, c.maxHp);
+      }
+
+      persistAndRender(false);
+    }
+
+    function applyDamage(id){
+      const c = state.combatants.find(x => x.id === id);
+      if (!c) return;
+      const amount = Math.max(0, Number(c.pendingAmount) || 0);
+      c.currentHp = clamp(c.currentHp - amount, 0, c.maxHp);
+      persistAndRender(false);
+    }
+
+    function applyHeal(id){
+      const c = state.combatants.find(x => x.id === id);
+      if (!c) return;
+      const amount = Math.max(0, Number(c.pendingAmount) || 0);
+      c.currentHp = clamp(c.currentHp + amount, 0, c.maxHp);
+      persistAndRender(false);
+    }
+
+    function setActive(id){
+      state.activeId = id;
+      persistAndRender(false);
+    }
+
+    function nextTurn(){
+      const sorted = sortByInitiativeDesc(state.combatants);
+      if (sorted.length === 0) return;
+
+      const idx = state.activeId ? sorted.findIndex(c => c.id === state.activeId) : -1;
+      const nextIdx = idx >= 0 ? idx + 1 : 0;
+      if (nextIdx >= sorted.length){
+        state.activeId = sorted[0].id;
+        state.round += 1;
+      } else {
+        state.activeId = sorted[nextIdx].id;
+      }
+      persistAndRender(false);
+    }
+
+    function prevTurn(){
+      const sorted = sortByInitiativeDesc(state.combatants);
+      if (sorted.length === 0) return;
+
+      const idx = state.activeId ? sorted.findIndex(c => c.id === state.activeId) : 0;
+      const prevIdx = idx > 0 ? idx - 1 : sorted.length - 1;
+
+      const wrapped = idx === 0;
+      if (wrapped) state.round = Math.max(1, state.round - 1);
+
+      state.activeId = sorted[prevIdx].id;
+      persistAndRender(false);
+    }
+
+    function exportJson(){
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type:"application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "encounter.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function importJson(file){
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+
+      if (!parsed || !Array.isArray(parsed.combatants)) return;
+
+      state.combatants = parsed.combatants.map(c => ({
+        id: String(c.id ?? uuid()),
+        baseName: String(c.baseName ?? c.displayName ?? "Unknown"),
+        displayName: String(c.displayName ?? c.baseName ?? "Unknown"),
+        type: (c.type === "PC" || c.type === "Enemy" || c.type === "NPC") ? c.type : "Enemy",
+        initiative: Number(c.initiative) || 0,
+        maxHp: Math.max(0, Number(c.maxHp) || 0),
+        currentHp: 0,
+        status: String(c.status ?? ""),
+        notes: String(c.notes ?? ""),
+        pendingAmount: Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 5
+      }));
+
+      for (const c of state.combatants){
+        c.currentHp = clamp(Number(parsed.combatants.find(x => String(x.id) === c.id)?.currentHp) || 0, 0, c.maxHp);
+      }
+
+      state.activeId = parsed.activeId ? String(parsed.activeId) : null;
+      state.round = Number.isFinite(Number(parsed.round)) ? Math.max(1, Number(parsed.round)) : 1;
+
+      ensureActive();
+      persistAndRender();
+    }
+
+    function persistAndRender(forceSort = true){
+      saveState(state);
+      render(forceSort);
+    }
+
+    function render(forceSort = true){
+      ensureActive();
+
+      const sorted = sortByInitiativeDesc(state.combatants);
+      const filter = filterInput.value;
+      const s = searchInput.value.trim().toLowerCase();
+
+      const visible = sorted.filter(c => {
+        if (filter !== "All" && c.type !== filter) return false;
+        if (!s) return true;
+        return (
+          c.displayName.toLowerCase().includes(s) ||
+          (c.status || "").toLowerCase().includes(s) ||
+          (c.notes || "").toLowerCase().includes(s)
+        );
+      });
+
+      roundEl.textContent = String(state.round);
+      countEl.textContent = String(state.combatants.length);
+
+      prevBtn.disabled = sorted.length === 0;
+      nextBtn.disabled = sorted.length === 0;
+      exportBtn.disabled = state.combatants.length === 0;
+
+      if (sorted.length === 0){
+        emptyEl.style.display = "";
+        tableEl.style.display = "none";
+        hintEl.style.display = "none";
+        tableEl.innerHTML = "";
+        return;
+      }
+
+      emptyEl.style.display = "none";
+      tableEl.style.display = "";
+      hintEl.style.display = "";
+
+      tableEl.innerHTML = "";
+      for (const c of visible){
+        const isActive = c.id === state.activeId;
+        const isDown = Number(c.currentHp) <= 0;
+
+        const row = document.createElement("div");
+        row.className = `row${isActive ? " active" : ""}${isDown ? " down" : ""}`;
+        row.tabIndex = 0;
+        row.role = "button";
+        row.addEventListener("click", () => setActive(c.id));
+
+        // Name/status cell
+        const nameCell = document.createElement("div");
+        nameCell.className = "cell name";
+
+        const badgeRow = document.createElement("div");
+        badgeRow.className = "badgeRow";
+
+        const badgeType = document.createElement("span");
+        badgeType.className = `badge ${String(c.type).toLowerCase()}`;
+        badgeType.textContent = c.type;
+
+        badgeRow.appendChild(badgeType);
+
+        if (isActive){
+          const b = document.createElement("span");
+          b.className = "badge turn";
+          b.textContent = "TURN";
+          badgeRow.appendChild(b);
+        }
+
+        if (isDown){
+          const b = document.createElement("span");
+          b.className = "badge downBadge";
+          b.textContent = "0 HP";
+          badgeRow.appendChild(b);
+        }
+
+        const nameInputInline = document.createElement("input");
+        nameInputInline.className = "inline";
+        nameInputInline.value = c.displayName;
+        nameInputInline.addEventListener("click", (e) => e.stopPropagation());
+        nameInputInline.addEventListener("input", () => updateCombatant(c.id, { displayName: nameInputInline.value }));
+
+        const statusInline = document.createElement("input");
+        statusInline.className = "inline";
+        statusInline.style.opacity = "0.9";
+        statusInline.placeholder = "Status effects...";
+        statusInline.value = c.status ?? "";
+        statusInline.addEventListener("click", (e) => e.stopPropagation());
+        statusInline.addEventListener("input", () => updateCombatant(c.id, { status: statusInline.value }));
+
+        nameCell.appendChild(badgeRow);
+        nameCell.appendChild(nameInputInline);
+        nameCell.appendChild(statusInline);
+
+        // Initiative
+        const initCell = document.createElement("div");
+        initCell.className = "cell init";
+        initCell.innerHTML = "<label>Init</label>";
+        const initBox = document.createElement("input");
+        initBox.inputMode = "numeric";
+        initBox.value = String(c.initiative ?? 0);
+        initBox.addEventListener("click", (e) => e.stopPropagation());
+        initBox.addEventListener("input", () => updateCombatant(c.id, { initiative: Number(initBox.value) || 0 }));
+        initCell.appendChild(initBox);
+
+        // HP
+        const hpCell = document.createElement("div");
+        hpCell.className = "cell hp";
+        hpCell.innerHTML = "<label>HP</label>";
+        const hpLine = document.createElement("div");
+        hpLine.className = "hpLine";
+
+        const cur = document.createElement("input");
+        cur.inputMode = "numeric";
+        cur.value = String(c.currentHp ?? 0);
+        cur.addEventListener("click", (e) => e.stopPropagation());
+        cur.addEventListener("input", () => updateCombatant(c.id, { currentHp: Number(cur.value) || 0 }));
+
+        const slash = document.createElement("span");
+        slash.className = "slash";
+        slash.textContent = "/";
+
+        const max = document.createElement("input");
+        max.inputMode = "numeric";
+        max.value = String(c.maxHp ?? 0);
+        max.addEventListener("click", (e) => e.stopPropagation());
+        max.addEventListener("input", () => updateCombatant(c.id, { maxHp: Number(max.value) || 0 }));
+
+        hpLine.appendChild(cur);
+        hpLine.appendChild(slash);
+        hpLine.appendChild(max);
+        hpCell.appendChild(hpLine);
+
+        // Amount
+        const amtCell = document.createElement("div");
+        amtCell.className = "cell dmg";
+        amtCell.innerHTML = "<label>Amount</label>";
+        const amt = document.createElement("input");
+        amt.inputMode = "numeric";
+        amt.value = String(c.pendingAmount ?? 0);
+        amt.addEventListener("click", (e) => e.stopPropagation());
+        amt.addEventListener("input", () => updateCombatant(c.id, { pendingAmount: Number(amt.value) || 0 }));
+        amt.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") applyDamage(c.id);
+        });
+        amtCell.appendChild(amt);
+
+        // Actions
+        const actCell = document.createElement("div");
+        actCell.className = "cell actions";
+        actCell.innerHTML = "<label>Actions</label>";
+        const rowActions = document.createElement("div");
+        rowActions.className = "rowActions";
+        rowActions.addEventListener("click", (e) => e.stopPropagation());
+
+        const dmgBtn = document.createElement("button");
+        dmgBtn.title = "Damage";
+        dmgBtn.textContent = "⚔";
+        dmgBtn.addEventListener("click", () => applyDamage(c.id));
+
+        const healBtn = document.createElement("button");
+        healBtn.title = "Heal";
+        healBtn.textContent = "✚";
+        healBtn.addEventListener("click", () => applyHeal(c.id));
+
+        const resetHpBtn = document.createElement("button");
+        resetHpBtn.title = "Reset HP to Max";
+        resetHpBtn.textContent = "↺";
+        resetHpBtn.addEventListener("click", () => updateCombatant(c.id, { currentHp: c.maxHp }));
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "danger";
+        delBtn.title = "Remove";
+        delBtn.textContent = "✕";
+        delBtn.addEventListener("click", () => removeCombatant(c.id));
+
+        rowActions.appendChild(dmgBtn);
+        rowActions.appendChild(healBtn);
+        rowActions.appendChild(resetHpBtn);
+        rowActions.appendChild(delBtn);
+        actCell.appendChild(rowActions);
+
+        // Notes
+        const notesCell = document.createElement("div");
+        notesCell.className = "cell notes";
+        notesCell.innerHTML = "<label>Notes</label>";
+        const notes = document.createElement("input");
+        notes.value = c.notes ?? "";
+        notes.placeholder = "Notes...";
+        notes.addEventListener("click", (e) => e.stopPropagation());
+        notes.addEventListener("input", () => updateCombatant(c.id, { notes: notes.value }));
+        notesCell.appendChild(notes);
+
+        row.appendChild(nameCell);
+        row.appendChild(initCell);
+        row.appendChild(hpCell);
+        row.appendChild(amtCell);
+        row.appendChild(actCell);
+        row.appendChild(notesCell);
+
+        tableEl.appendChild(row);
+      }
+
+      const activeName = (sorted.find(c => c.id === state.activeId)?.displayName) ?? "None";
+      hintEl.textContent = `Tip: Click a row to set the active turn. Press Enter in the Amount box to apply damage. Active: ${activeName}`;
+    }
+
+    // Events
+    addBtn.addEventListener("click", addCombatant);
+    nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addCombatant(); });
+
+    prevBtn.addEventListener("click", prevTurn);
+    nextBtn.addEventListener("click", nextTurn);
+
+    exportBtn.addEventListener("click", exportJson);
+
+    importFile.addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) await importJson(f);
+      e.target.value = "";
+    });
+
+    resetBtn.addEventListener("click", () => {
+      state.combatants = [];
+      state.activeId = null;
+      state.round = 1;
+      clearState();
+      render();
+    });
+
+    filterInput.addEventListener("change", () => render(false));
+    searchInput.addEventListener("input", () => render(false));
+
+    sortBtn.addEventListener("click", () => {
+      // Sorting is always computed at render-time, so this is mostly a UX button.
+      render(true);
+    });
+
+    // Initial render
+    ensureActive();
+    persistAndRender();
+  </script>
+</body>
+</html>
 
