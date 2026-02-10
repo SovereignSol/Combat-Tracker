@@ -10,12 +10,39 @@
       --accent:#7aa2ff; --danger:#ff6b6b; --ok:#40c463;
     }
     *{ box-sizing:border-box; }
-    body{ margin:0; font-family:system-ui, Segoe UI, Roboto, Arial, sans-serif; background:var(--bg); color:var(--text); }
-    .container{ max-width:1100px; margin:0 auto; padding:20px; }
-    header{ display:flex; gap:16px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; margin-bottom:16px; }
+    html, body { width:100%; overflow-x:hidden; }
+    body{
+      margin:0;
+      font-family:system-ui, Segoe UI, Roboto, Arial, sans-serif;
+      background:var(--bg);
+      color:var(--text);
+    }
+
+    .container{
+      max-width:1100px;
+      margin:0 auto;
+      padding:20px;
+      overflow-x:hidden;
+    }
+
+    header{
+      display:flex;
+      gap:16px;
+      justify-content:space-between;
+      align-items:flex-start;
+      flex-wrap:wrap;
+      margin-bottom:16px;
+    }
     h1{ margin:0; font-size:24px; }
     h2{ margin:0 0 12px 0; font-size:18px; }
-    .sub{ margin-top:6px; color:var(--muted); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .sub{
+      margin-top:6px;
+      color:var(--muted);
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
     .dot{ opacity:0.5; }
     .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 
@@ -45,6 +72,7 @@
       border-radius:16px;
       padding:14px;
       margin-bottom:16px;
+      overflow:hidden;
     }
 
     .grid{
@@ -52,7 +80,12 @@
       grid-template-columns: repeat(6, 1fr);
       gap:10px;
     }
-    .field label{ display:block; margin-bottom:6px; color:var(--muted); font-size:12px; }
+    .field label{
+      display:block;
+      margin-bottom:6px;
+      color:var(--muted);
+      font-size:12px;
+    }
     .span2{ grid-column: span 2; }
     @media (max-width: 1000px){
       .grid{ grid-template-columns: repeat(2, 1fr); }
@@ -65,27 +98,65 @@
     .controls{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     .empty{ color:var(--muted); padding:18px 8px; }
 
-    .table{ display:flex; flex-direction:column; gap:10px; margin-top:10px; }
+    .table{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      margin-top:10px;
+      max-width:100%;
+    }
+
+    /* Tighter columns so it does not spill right:
+       Name | Init | HP/DT | Amount | Actions | Notes
+    */
     .row{
       display:grid;
-      grid-template-columns: 2.2fr 0.7fr 1.1fr 0.85fr 0.9fr 1.35fr;
+      grid-template-columns:
+        minmax(260px, 2.2fr)
+        76px
+        160px
+        86px
+        180px
+        minmax(180px, 1.4fr);
       gap:10px;
       padding:10px;
       border-radius:14px;
       border:1px solid var(--border);
       background:#0e1220;
+      max-width:100%;
     }
     .row:hover{ border-color: rgba(122,162,255,0.35); }
     .row.active{ outline:2px solid rgba(122,162,255,0.35); }
     .row.down{ opacity:0.75; }
+
     @media (max-width: 1000px){
       .row{ grid-template-columns: 1fr; }
     }
 
-    .cell label{ display:block; margin-bottom:6px; color:var(--muted); font-size:12px; }
+    .cell{ min-width:0; }
+    .cell label{
+      display:block;
+      margin-bottom:6px;
+      color:var(--muted);
+      font-size:12px;
+    }
+
+    input{
+      width:100%;
+      min-width:0;
+      max-width:100%;
+    }
+
     .inline{ width:100%; margin-top:6px; }
-    .hpLine{ display:flex; align-items:center; gap:6px; }
-    .hpLine input{ width:100%; }
+
+    .hpLine{
+      display:flex;
+      align-items:center;
+      gap:6px;
+      width:100%;
+      min-width:0;
+    }
+    .hpLine input{ min-width:0; }
     .slash{ opacity:0.6; }
 
     .badgeRow{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
@@ -96,6 +167,7 @@
       border:1px solid var(--border);
       color:var(--muted);
       user-select:none;
+      white-space:nowrap;
     }
     .badge.pc{ border-color: rgba(122,162,255,0.5); color: rgba(122,162,255,0.95); }
     .badge.enemy{ border-color: rgba(255,107,107,0.5); color: rgba(255,107,107,0.95); }
@@ -103,13 +175,32 @@
     .badge.turn{ border-color: rgba(122,162,255,0.5); color: var(--text); background: rgba(122,162,255,0.12); }
     .badge.downBadge{ border-color: rgba(255,107,107,0.5); color: var(--text); background: rgba(255,107,107,0.12); }
 
-    .rowActions{ display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
-    .rowActions button{ width:44px; padding:8px 0; display:inline-flex; justify-content:center; align-items:center; }
+    .rowActions{
+      display:flex;
+      gap:8px;
+      align-items:flex-end;
+      flex-wrap:wrap;
+    }
+    .rowActions button{
+      width:42px;
+      padding:8px 0;
+      display:inline-flex;
+      justify-content:center;
+      align-items:center;
+    }
 
-    .footerHint{ margin-top:10px; color:var(--muted); font-size:13px; display:flex; gap:10px; flex-wrap:wrap; }
+    .footerHint{
+      margin-top:10px;
+      color:var(--muted);
+      font-size:13px;
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+    }
     .small{ font-size:12px; color:var(--muted); }
-    .effectsWrap{ margin-top:8px; display:flex; flex-direction:column; gap:8px; }
-    .effectChips{ display:flex; flex-wrap:wrap; gap:6px; }
+
+    .effectsWrap{ margin-top:8px; display:flex; flex-direction:column; gap:8px; min-width:0; }
+    .effectChips{ display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
     .chip{
       display:inline-flex; align-items:center; gap:6px;
       padding:4px 8px;
@@ -118,6 +209,13 @@
       background:#0f1320;
       font-size:12px;
       color:var(--text);
+      max-width:100%;
+    }
+    .chipText{
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+      max-width:220px;
     }
     .chip button{
       padding:0 6px;
@@ -128,15 +226,17 @@
       height:18px;
       width:auto;
     }
+
     .addEffectRow{
       display:grid;
-      grid-template-columns: 1fr 90px 70px;
+      grid-template-columns: 1fr 76px 70px;
       gap:8px;
       align-items:center;
+      min-width:0;
     }
-    @media (max-width: 1000px){
-      .addEffectRow{ grid-template-columns: 1fr 90px 70px; }
-    }
+
+    /* Make Init + Amount inputs tighter on desktop */
+    .cell.init input, .cell.amt input{ text-align:center; }
   </style>
 </head>
 <body>
@@ -235,7 +335,7 @@
   <script>
     "use strict";
 
-    const STORAGE_KEY = "dnd_combat_tracker_plain_v2";
+    const STORAGE_KEY = "dnd_combat_tracker_plain_v3";
 
     function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
     function uuid(){ return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`; }
@@ -275,7 +375,6 @@
       try{ localStorage.removeItem(STORAGE_KEY); }catch{}
     }
 
-    // State shape:
     // combatants is the CURRENT QUEUE ORDER. combatants[0] is active turn.
     const state = loadState() ?? {
       combatants: [],
@@ -338,10 +437,8 @@
 
         notes: String(c.notes ?? ""),
 
-        // Quick amount per row
         pendingAmount: Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 5,
 
-        // Status effects with durations
         effects: normEffects
       };
     }
@@ -352,7 +449,6 @@
       if (!Number.isFinite(Number(state.round)) || state.round < 1) state.round = 1;
       if (!Number.isFinite(Number(state.turnsThisRound)) || state.turnsThisRound < 0) state.turnsThisRound = 0;
 
-      // If combatants changed (remove/add), keep turnsThisRound sane
       if (state.combatants.length === 0){
         state.round = 1;
         state.turnsThisRound = 0;
@@ -365,6 +461,14 @@
       ensureState();
       saveState(state);
       render();
+    }
+
+    function resortByInitiative(){
+      if (state.combatants.length === 0) return;
+      const active = state.combatants[0] ?? null;
+      const rest = state.combatants.slice(1);
+      const sortedRest = sortByInitiativeDesc(rest);
+      state.combatants = active ? [active, ...sortedRest] : sortByInitiativeDesc(state.combatants);
     }
 
     function addCombatant(){
@@ -398,20 +502,16 @@
 
       state.combatants.push(newC);
 
-      // Clear name/notes, keep type for rapid entry
       nameInput.value = "";
       notesInput.value = "";
       nameInput.focus();
 
-      // If first combatant, reset round counters
       if (state.combatants.length === 1){
         state.round = 1;
         state.turnsThisRound = 0;
       }
 
-      // Keep order by initiative when adding (so encounter starts sensibly)
       resortByInitiative();
-
       persistAndRender();
     }
 
@@ -419,14 +519,12 @@
       const idx = state.combatants.findIndex(c => c.id === id);
       if (idx >= 0) state.combatants.splice(idx, 1);
 
-      // Adjust round counter safety
       if (state.combatants.length === 0){
         state.round = 1;
         state.turnsThisRound = 0;
       } else {
         state.turnsThisRound = Math.min(state.turnsThisRound, state.combatants.length);
       }
-
       persistAndRender();
     }
 
@@ -436,14 +534,9 @@
 
       Object.assign(c, patch);
 
-      // Enemy/NPC HP clamping
       c.maxHp = Math.max(0, Number(c.maxHp) || 0);
       c.currentHp = clamp(Number(c.currentHp) || 0, 0, c.maxHp);
-
-      // PC damage taken clamping
       c.damageTaken = Math.max(0, Number(c.damageTaken) || 0);
-
-      // Normalize pending
       c.pendingAmount = Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 0;
 
       persistAndRender();
@@ -459,7 +552,6 @@
       } else {
         c.currentHp = clamp(c.currentHp - amount, 0, c.maxHp);
       }
-
       persistAndRender();
     }
 
@@ -473,7 +565,6 @@
       } else {
         c.currentHp = clamp(c.currentHp + amount, 0, c.maxHp);
       }
-
       persistAndRender();
     }
 
@@ -486,7 +577,6 @@
       } else {
         c.currentHp = c.maxHp;
       }
-
       persistAndRender();
     }
 
@@ -496,15 +586,10 @@
 
       const effectName = String(name ?? "").trim();
       const duration = Math.max(0, Number(turns) || 0);
-
       if (!effectName) return;
 
       c.effects = Array.isArray(c.effects) ? c.effects : [];
-      c.effects.push({
-        id: uuid(),
-        name: effectName,
-        remaining: duration
-      });
+      c.effects.push({ id: uuid(), name: effectName, remaining: duration });
 
       persistAndRender();
     }
@@ -517,7 +602,6 @@
       persistAndRender();
     }
 
-    // Decrease durations when a combatant's turn comes up again.
     // Called at start of turn for the NEW active combatant after End Turn.
     function tickEffectsForActive(){
       const active = state.combatants[0];
@@ -528,17 +612,16 @@
       active.effects = active.effects
         .map(e => ({
           ...e,
-          remaining: Math.max(0, Number(e.remaining) || 0) > 0 ? (Number(e.remaining) - 1) : 0
+          remaining: (Math.max(0, Number(e.remaining) || 0) > 0) ? (Number(e.remaining) - 1) : 0
         }))
         .filter(e => (Number(e.remaining) || 0) > 0);
-
-      // Note: effects with 0 remaining are removed automatically
     }
 
+    // End Turn: rotate active to bottom, next becomes top (so no scrolling needed).
     function endTurn(){
       if (state.combatants.length === 0) return;
+
       if (state.combatants.length === 1){
-        // Single combatant, still tick and round counting
         state.turnsThisRound += 1;
         if (state.turnsThisRound >= 1){
           state.round += 1;
@@ -549,40 +632,18 @@
         return;
       }
 
-      // Rotate active to bottom
       const first = state.combatants.shift();
       state.combatants.push(first);
 
-      // New active begins turn, tick their effects
       tickEffectsForActive();
 
-      // Round tracking: count how many End Turn presses in current round
       state.turnsThisRound += 1;
-
-      // A "round" completes after everyone has ended a turn once
       if (state.turnsThisRound >= state.combatants.length){
         state.round += 1;
         state.turnsThisRound = 0;
       }
 
       persistAndRender();
-    }
-
-    function resortByInitiative(){
-      if (state.combatants.length === 0) return;
-
-      // Keep current active at top, but sort the rest by initiative
-      const active = state.combatants[0] ?? null;
-      const rest = state.combatants.slice(1);
-
-      const sortedRest = sortByInitiativeDesc(rest);
-
-      // If no active (should not happen), just sort all
-      if (!active){
-        state.combatants = sortByInitiativeDesc(state.combatants);
-      } else {
-        state.combatants = [active, ...sortedRest];
-      }
     }
 
     function exportJson(){
@@ -598,7 +659,6 @@
     async function importJson(file){
       const text = await file.text();
       const parsed = JSON.parse(text);
-
       if (!parsed || !Array.isArray(parsed.combatants)) return;
 
       state.combatants = parsed.combatants.map(normalizeCombatant);
@@ -631,7 +691,6 @@
 
       const visible = state.combatants.filter(c => {
         if (filter !== "All" && c.type !== filter) return false;
-
         if (!s) return true;
 
         const effectsText = (c.effects || []).map(e => `${e.name} ${e.remaining}`).join(" ").toLowerCase();
@@ -648,8 +707,7 @@
 
       tableEl.innerHTML = "";
 
-      for (let i = 0; i < visible.length; i++){
-        const c = visible[i];
+      for (const c of visible){
         const isActive = (state.combatants[0] && c.id === state.combatants[0].id);
         const isDown = (c.type !== "PC") && (Number(c.currentHp) <= 0);
 
@@ -657,16 +715,16 @@
         row.className = `row${isActive ? " active" : ""}${isDown ? " down" : ""}`;
         row.tabIndex = 0;
         row.role = "button";
+
+        // Clicking a row makes it active by rotating queue until it is at top.
         row.addEventListener("click", () => {
-          // Clicking sets that combatant as active by rotating queue until they're at top.
-          // This keeps your "active always at top" behavior intact.
           const idx = state.combatants.findIndex(x => x.id === c.id);
           if (idx <= 0) return;
           state.combatants = state.combatants.slice(idx).concat(state.combatants.slice(0, idx));
           persistAndRender();
         });
 
-        // Name/status cell
+        // Name + Effects
         const nameCell = document.createElement("div");
         nameCell.className = "cell name";
 
@@ -701,20 +759,18 @@
         const effectsWrap = document.createElement("div");
         effectsWrap.className = "effectsWrap";
 
-        const effectChips = document.createElement("div");
-        effectChips.className = "effectChips";
-
         const effects = Array.isArray(c.effects) ? c.effects : [];
-        if (effects.length === 0){
-          const none = document.createElement("div");
-          none.className = "small";
-          none.textContent = "No timed status effects.";
-          effectsWrap.appendChild(none);
-        } else {
+        if (effects.length > 0){
+          const chips = document.createElement("div");
+          chips.className = "effectChips";
+
           for (const eff of effects){
             const chip = document.createElement("span");
             chip.className = "chip";
-            chip.textContent = `${eff.name} (${eff.remaining})`;
+
+            const chipText = document.createElement("span");
+            chipText.className = "chipText";
+            chipText.textContent = `${eff.name} (${eff.remaining})`;
 
             const x = document.createElement("button");
             x.type = "button";
@@ -725,10 +781,17 @@
               removeEffect(c.id, eff.id);
             });
 
+            chip.appendChild(chipText);
             chip.appendChild(x);
-            effectChips.appendChild(chip);
+            chips.appendChild(chip);
           }
-          effectsWrap.appendChild(effectChips);
+
+          effectsWrap.appendChild(chips);
+        } else {
+          const none = document.createElement("div");
+          none.className = "small";
+          none.textContent = "No timed status effects.";
+          effectsWrap.appendChild(none);
         }
 
         const addEffectRow = document.createElement("div");
@@ -765,7 +828,7 @@
         nameCell.appendChild(nameInline);
         nameCell.appendChild(effectsWrap);
 
-        // Initiative
+        // Initiative (tight)
         const initCell = document.createElement("div");
         initCell.className = "cell init";
         initCell.innerHTML = "<label>Init</label>";
@@ -776,12 +839,12 @@
         initBox.addEventListener("input", () => updateCombatant(c.id, { initiative: Number(initBox.value) || 0 }));
         initCell.appendChild(initBox);
 
-        // HP or Damage Taken (PC)
+        // HP (Enemy/NPC) or Damage Taken (PC)
         const hpCell = document.createElement("div");
         hpCell.className = "cell hp";
 
         if (c.type === "PC"){
-          hpCell.innerHTML = "<label>Damage Taken (PC)</label>";
+          hpCell.innerHTML = "<label>Damage Taken</label>";
           const dmgTaken = document.createElement("input");
           dmgTaken.inputMode = "numeric";
           dmgTaken.value = String(c.damageTaken ?? 0);
@@ -790,6 +853,7 @@
           hpCell.appendChild(dmgTaken);
         } else {
           hpCell.innerHTML = "<label>HP</label>";
+
           const hpLine = document.createElement("div");
           hpLine.className = "hpLine";
 
@@ -815,9 +879,9 @@
           hpCell.appendChild(hpLine);
         }
 
-        // Amount
+        // Amount (tight)
         const amtCell = document.createElement("div");
-        amtCell.className = "cell dmg";
+        amtCell.className = "cell amt";
         amtCell.innerHTML = "<label>Amount</label>";
         const amt = document.createElement("input");
         amt.inputMode = "numeric";
@@ -850,10 +914,10 @@
         healBtn.textContent = "✚";
         healBtn.addEventListener("click", () => applyHealOrReduceTaken(c.id));
 
-        const resetBtnMini = document.createElement("button");
-        resetBtnMini.title = (c.type === "PC") ? "Reset Damage Taken to 0" : "Reset HP to Max";
-        resetBtnMini.textContent = "↺";
-        resetBtnMini.addEventListener("click", () => resetHpOrTaken(c.id));
+        const resetMini = document.createElement("button");
+        resetMini.title = (c.type === "PC") ? "Reset Damage Taken to 0" : "Reset HP to Max";
+        resetMini.textContent = "↺";
+        resetMini.addEventListener("click", () => resetHpOrTaken(c.id));
 
         const delBtn = document.createElement("button");
         delBtn.className = "danger";
@@ -863,7 +927,7 @@
 
         rowActions.appendChild(dmgBtn);
         rowActions.appendChild(healBtn);
-        rowActions.appendChild(resetBtnMini);
+        rowActions.appendChild(resetMini);
         rowActions.appendChild(delBtn);
         actCell.appendChild(rowActions);
 
@@ -920,7 +984,6 @@
     searchInput.addEventListener("input", () => render());
 
     sortBtn.addEventListener("click", () => {
-      // Re-sort by initiative but keep current active at top
       resortByInitiative();
       persistAndRender();
     });
