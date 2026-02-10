@@ -7,7 +7,7 @@
   <style>
     :root{
       --bg:#0f1115; --panel:#151924; --text:#e7eaf0; --muted:#9aa3b2; --border:#262c3b;
-      --accent:#7aa2ff; --danger:#ff6b6b; --ok:#40c463;
+      --accent:#7aa2ff; --danger:#ff6b6b; --ok:#40c463; --boss:#ffb86b;
     }
     *{ box-sizing:border-box; }
     html, body { width:100%; overflow-x:hidden; }
@@ -93,7 +93,11 @@
     }
 
     .listHeader{
-      display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap;
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      align-items:center;
+      flex-wrap:wrap;
     }
     .controls{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     .empty{ color:var(--muted); padding:18px 8px; }
@@ -106,10 +110,9 @@
       max-width:100%;
     }
 
-    /* Tighter columns so it does not spill right:
-       Name | Init | HP/DT | Amount | Actions | Notes
-    */
+    /* Name | Init | HP/DT | Amount | Actions | Notes */
     .row{
+      position:relative;
       display:grid;
       grid-template-columns:
         minmax(260px, 2.2fr)
@@ -124,7 +127,23 @@
       border:1px solid var(--border);
       background:#0e1220;
       max-width:100%;
+      overflow:hidden;
     }
+
+    /* Stronger type cues via left trim */
+    .row::before{
+      content:"";
+      position:absolute;
+      left:0; top:0; bottom:0;
+      width:6px;
+      background: var(--border);
+      opacity:0.9;
+    }
+    .row.enemy::before{ background: rgba(255,107,107,0.85); }
+    .row.pc::before{ background: rgba(122,162,255,0.85); }
+    .row.npc::before{ background: rgba(64,196,99,0.85); }
+    .row.boss::before{ background: rgba(255,184,107,0.9); }
+
     .row:hover{ border-color: rgba(122,162,255,0.35); }
     .row.active{ outline:2px solid rgba(122,162,255,0.35); }
     .row.down{ opacity:0.75; }
@@ -141,12 +160,7 @@
       font-size:12px;
     }
 
-    input{
-      width:100%;
-      min-width:0;
-      max-width:100%;
-    }
-
+    input{ width:100%; min-width:0; max-width:100%; }
     .inline{ width:100%; margin-top:6px; }
 
     .hpLine{
@@ -172,6 +186,7 @@
     .badge.pc{ border-color: rgba(122,162,255,0.5); color: rgba(122,162,255,0.95); }
     .badge.enemy{ border-color: rgba(255,107,107,0.5); color: rgba(255,107,107,0.95); }
     .badge.npc{ border-color: rgba(64,196,99,0.5); color: rgba(64,196,99,0.95); }
+    .badge.boss{ border-color: rgba(255,184,107,0.7); color: rgba(255,184,107,0.95); }
     .badge.turn{ border-color: rgba(122,162,255,0.5); color: var(--text); background: rgba(122,162,255,0.12); }
     .badge.downBadge{ border-color: rgba(255,107,107,0.5); color: var(--text); background: rgba(255,107,107,0.12); }
 
@@ -235,7 +250,6 @@
       min-width:0;
     }
 
-    /* Make Init + Amount inputs tighter on desktop */
     .cell.init input, .cell.amt input{ text-align:center; }
   </style>
 </head>
@@ -254,7 +268,6 @@
       </div>
 
       <div class="actions">
-        <button id="endTurnBtn" class="primary">End Turn</button>
         <button id="exportBtn">Export</button>
         <label class="fileBtn">Import
           <input id="importFile" type="file" accept="application/json" />
@@ -275,6 +288,7 @@
           <label>Type</label>
           <select id="typeInput">
             <option value="Enemy" selected>Enemy</option>
+            <option value="Boss">Boss</option>
             <option value="PC">PC</option>
             <option value="NPC">NPC</option>
           </select>
@@ -286,12 +300,12 @@
         </div>
 
         <div class="field">
-          <label>Enemy/NPC Max HP</label>
+          <label>Enemy/Boss/NPC Max HP</label>
           <input id="maxHpInput" inputmode="numeric" value="10" />
         </div>
 
         <div class="field">
-          <label>Enemy/NPC Current HP</label>
+          <label>Enemy/Boss/NPC Current HP</label>
           <input id="curHpInput" inputmode="numeric" value="10" />
         </div>
 
@@ -306,7 +320,7 @@
         </div>
       </div>
       <div class="small" style="margin-top:10px;">
-        Tip: Press Enter in the Name field to add quickly. Enemies auto-number, PCs do not.
+        Tip: Press Enter in the Name field to add quickly. Enemies auto-number, Boss does not, PCs do not.
       </div>
     </section>
 
@@ -318,10 +332,12 @@
             <option value="All" selected>All</option>
             <option value="PC">PC</option>
             <option value="Enemy">Enemy</option>
+            <option value="Boss">Boss</option>
             <option value="NPC">NPC</option>
           </select>
           <input id="searchInput" placeholder="Search name, effects, notes..." />
           <button id="sortBtn" class="ok">Re-sort by Initiative</button>
+          <button id="endTurnBtn" class="primary">End Turn</button>
         </div>
       </div>
 
@@ -335,7 +351,7 @@
   <script>
     "use strict";
 
-    const STORAGE_KEY = "dnd_combat_tracker_plain_v3";
+    const STORAGE_KEY = "dnd_combat_tracker_plain_v4";
 
     function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
     function uuid(){ return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`; }
@@ -408,7 +424,7 @@
     const hintEl = document.getElementById("hint");
 
     function normalizeCombatant(c){
-      const type = (c.type === "PC" || c.type === "Enemy" || c.type === "NPC") ? c.type : "Enemy";
+      const type = (c.type === "PC" || c.type === "Enemy" || c.type === "NPC" || c.type === "Boss") ? c.type : "Enemy";
       const maxHp = Math.max(0, Number(c.maxHp) || 0);
       const currentHp = clamp(Number(c.currentHp) || 0, 0, maxHp);
 
@@ -428,7 +444,7 @@
         type,
         initiative: Number(c.initiative) || 0,
 
-        // Enemy/NPC HP
+        // Enemy/Boss/NPC HP (PC ignores)
         maxHp,
         currentHp,
 
@@ -479,6 +495,8 @@
       const initiative = Number(initInput.value);
 
       const existingNames = state.combatants.map(c => c.displayName);
+
+      // Only "Enemy" auto-numbers, Boss never does.
       const displayName = (type === "Enemy")
         ? nextDisplayName(baseName, existingNames)
         : baseName;
@@ -608,7 +626,6 @@
       if (!active) return;
 
       if (!Array.isArray(active.effects)) active.effects = [];
-
       active.effects = active.effects
         .map(e => ({
           ...e,
@@ -617,7 +634,6 @@
         .filter(e => (Number(e.remaining) || 0) > 0);
     }
 
-    // End Turn: rotate active to bottom, next becomes top (so no scrolling needed).
     function endTurn(){
       if (state.combatants.length === 0) return;
 
@@ -712,11 +728,10 @@
         const isDown = (c.type !== "PC") && (Number(c.currentHp) <= 0);
 
         const row = document.createElement("div");
-        row.className = `row${isActive ? " active" : ""}${isDown ? " down" : ""}`;
+        row.className = `row ${String(c.type).toLowerCase()}${isActive ? " active" : ""}${isDown ? " down" : ""}`;
         row.tabIndex = 0;
         row.role = "button";
 
-        // Clicking a row makes it active by rotating queue until it is at top.
         row.addEventListener("click", () => {
           const idx = state.combatants.findIndex(x => x.id === c.id);
           if (idx <= 0) return;
@@ -839,7 +854,7 @@
         initBox.addEventListener("input", () => updateCombatant(c.id, { initiative: Number(initBox.value) || 0 }));
         initCell.appendChild(initBox);
 
-        // HP (Enemy/NPC) or Damage Taken (PC)
+        // HP (Enemy/Boss/NPC) or Damage Taken (PC)
         const hpCell = document.createElement("div");
         hpCell.className = "cell hp";
 
@@ -963,8 +978,9 @@
     nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addCombatant(); });
 
     endTurnBtn.addEventListener("click", endTurn);
+    sortBtn.addEventListener("click", () => { resortByInitiative(); persistAndRender(); });
 
-    exportBtn.addEventListener("click", exportJson);
+    exportBtn.addEventListener("click", () => exportJson());
 
     importFile.addEventListener("change", async (e) => {
       const f = e.target.files && e.target.files[0];
@@ -982,11 +998,6 @@
 
     filterInput.addEventListener("change", () => render());
     searchInput.addEventListener("input", () => render());
-
-    sortBtn.addEventListener("click", () => {
-      resortByInitiative();
-      persistAndRender();
-    });
 
     // Initial load
     ensureState();
