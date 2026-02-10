@@ -19,7 +19,7 @@
     .dot{ opacity:0.5; }
     .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 
-    button, select, input, textarea, .fileBtn{
+    button, select, input, .fileBtn{
       border:1px solid var(--border);
       background:#0f1320;
       color:var(--text);
@@ -68,7 +68,7 @@
     .table{ display:flex; flex-direction:column; gap:10px; margin-top:10px; }
     .row{
       display:grid;
-      grid-template-columns: 2.2fr 0.7fr 1fr 0.8fr 0.9fr 1.6fr;
+      grid-template-columns: 2.2fr 0.7fr 1.1fr 0.85fr 0.9fr 1.35fr;
       gap:10px;
       padding:10px;
       border-radius:14px;
@@ -108,7 +108,35 @@
 
     .footerHint{ margin-top:10px; color:var(--muted); font-size:13px; display:flex; gap:10px; flex-wrap:wrap; }
     .small{ font-size:12px; color:var(--muted); }
-    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .effectsWrap{ margin-top:8px; display:flex; flex-direction:column; gap:8px; }
+    .effectChips{ display:flex; flex-wrap:wrap; gap:6px; }
+    .chip{
+      display:inline-flex; align-items:center; gap:6px;
+      padding:4px 8px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:#0f1320;
+      font-size:12px;
+      color:var(--text);
+    }
+    .chip button{
+      padding:0 6px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:transparent;
+      line-height:18px;
+      height:18px;
+      width:auto;
+    }
+    .addEffectRow{
+      display:grid;
+      grid-template-columns: 1fr 90px 70px;
+      gap:8px;
+      align-items:center;
+    }
+    @media (max-width: 1000px){
+      .addEffectRow{ grid-template-columns: 1fr 90px 70px; }
+    }
   </style>
 </head>
 <body>
@@ -126,8 +154,7 @@
       </div>
 
       <div class="actions">
-        <button id="prevBtn">◀ Prev</button>
-        <button id="nextBtn">Next ▶</button>
+        <button id="endTurnBtn" class="primary">End Turn</button>
         <button id="exportBtn">Export</button>
         <label class="fileBtn">Import
           <input id="importFile" type="file" accept="application/json" />
@@ -159,18 +186,13 @@
         </div>
 
         <div class="field">
-          <label>Max HP</label>
+          <label>Enemy/NPC Max HP</label>
           <input id="maxHpInput" inputmode="numeric" value="10" />
         </div>
 
         <div class="field">
-          <label>Current HP</label>
+          <label>Enemy/NPC Current HP</label>
           <input id="curHpInput" inputmode="numeric" value="10" />
-        </div>
-
-        <div class="field">
-          <label>Status</label>
-          <input id="statusInput" placeholder="Ex: Poisoned, Prone" />
         </div>
 
         <div class="field span2">
@@ -184,13 +206,13 @@
         </div>
       </div>
       <div class="small" style="margin-top:10px;">
-        Tip: Press Enter in the Name field to add quickly.
+        Tip: Press Enter in the Name field to add quickly. Enemies auto-number, PCs do not.
       </div>
     </section>
 
     <section class="panel">
       <div class="listHeader">
-        <h2>Turn Order</h2>
+        <h2>Turn Order (active is always at the top)</h2>
         <div class="controls">
           <select id="filterInput">
             <option value="All" selected>All</option>
@@ -198,8 +220,8 @@
             <option value="Enemy">Enemy</option>
             <option value="NPC">NPC</option>
           </select>
-          <input id="searchInput" placeholder="Search name, status, notes..." />
-          <button id="sortBtn" class="ok">Re-sort</button>
+          <input id="searchInput" placeholder="Search name, effects, notes..." />
+          <button id="sortBtn" class="ok">Re-sort by Initiative</button>
         </div>
       </div>
 
@@ -213,7 +235,7 @@
   <script>
     "use strict";
 
-    const STORAGE_KEY = "dnd_combat_tracker_plain_v1";
+    const STORAGE_KEY = "dnd_combat_tracker_plain_v2";
 
     function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
     function uuid(){ return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`; }
@@ -253,18 +275,19 @@
       try{ localStorage.removeItem(STORAGE_KEY); }catch{}
     }
 
+    // State shape:
+    // combatants is the CURRENT QUEUE ORDER. combatants[0] is active turn.
     const state = loadState() ?? {
       combatants: [],
-      activeId: null,
-      round: 1
+      round: 1,
+      turnsThisRound: 0
     };
 
     // DOM
     const roundEl = document.getElementById("round");
     const countEl = document.getElementById("count");
 
-    const prevBtn = document.getElementById("prevBtn");
-    const nextBtn = document.getElementById("nextBtn");
+    const endTurnBtn = document.getElementById("endTurnBtn");
     const exportBtn = document.getElementById("exportBtn");
     const importFile = document.getElementById("importFile");
     const resetBtn = document.getElementById("resetBtn");
@@ -274,7 +297,6 @@
     const initInput = document.getElementById("initInput");
     const maxHpInput = document.getElementById("maxHpInput");
     const curHpInput = document.getElementById("curHpInput");
-    const statusInput = document.getElementById("statusInput");
     const notesInput = document.getElementById("notesInput");
     const addBtn = document.getElementById("addBtn");
 
@@ -286,17 +308,63 @@
     const tableEl = document.getElementById("table");
     const hintEl = document.getElementById("hint");
 
-    function ensureActive(){
-      const sorted = sortByInitiativeDesc(state.combatants);
-      if (sorted.length === 0){
-        state.activeId = null;
+    function normalizeCombatant(c){
+      const type = (c.type === "PC" || c.type === "Enemy" || c.type === "NPC") ? c.type : "Enemy";
+      const maxHp = Math.max(0, Number(c.maxHp) || 0);
+      const currentHp = clamp(Number(c.currentHp) || 0, 0, maxHp);
+
+      const effects = Array.isArray(c.effects) ? c.effects : [];
+      const normEffects = effects
+        .map(e => ({
+          id: String(e.id ?? uuid()),
+          name: String(e.name ?? "").trim(),
+          remaining: Math.max(0, Number(e.remaining) || 0)
+        }))
+        .filter(e => e.name.length > 0);
+
+      return {
+        id: String(c.id ?? uuid()),
+        baseName: String(c.baseName ?? c.displayName ?? "Unknown"),
+        displayName: String(c.displayName ?? c.baseName ?? "Unknown"),
+        type,
+        initiative: Number(c.initiative) || 0,
+
+        // Enemy/NPC HP
+        maxHp,
+        currentHp,
+
+        // PC only
+        damageTaken: Math.max(0, Number(c.damageTaken) || 0),
+
+        notes: String(c.notes ?? ""),
+
+        // Quick amount per row
+        pendingAmount: Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 5,
+
+        // Status effects with durations
+        effects: normEffects
+      };
+    }
+
+    function ensureState(){
+      if (!Array.isArray(state.combatants)) state.combatants = [];
+      state.combatants = state.combatants.map(normalizeCombatant);
+      if (!Number.isFinite(Number(state.round)) || state.round < 1) state.round = 1;
+      if (!Number.isFinite(Number(state.turnsThisRound)) || state.turnsThisRound < 0) state.turnsThisRound = 0;
+
+      // If combatants changed (remove/add), keep turnsThisRound sane
+      if (state.combatants.length === 0){
         state.round = 1;
-        return;
+        state.turnsThisRound = 0;
+      } else {
+        state.turnsThisRound = Math.min(state.turnsThisRound, state.combatants.length);
       }
-      if (!state.activeId || !sorted.some(c => c.id === state.activeId)){
-        state.activeId = sorted[0].id;
-      }
-      if (!Number.isFinite(state.round) || state.round < 1) state.round = 1;
+    }
+
+    function persistAndRender(){
+      ensureState();
+      saveState(state);
+      render();
     }
 
     function addCombatant(){
@@ -305,15 +373,16 @@
 
       const type = typeInput.value;
       const initiative = Number(initInput.value);
-      const maxHp = Math.max(0, Number(maxHpInput.value));
-      const curHp = clamp(Number(curHpInput.value), 0, maxHp);
 
       const existingNames = state.combatants.map(c => c.displayName);
       const displayName = (type === "Enemy")
         ? nextDisplayName(baseName, existingNames)
         : baseName;
 
-      state.combatants.push({
+      const maxHp = Math.max(0, Number(maxHpInput.value));
+      const curHp = clamp(Number(curHpInput.value), 0, maxHp);
+
+      const newC = normalizeCombatant({
         id: uuid(),
         baseName,
         displayName,
@@ -321,94 +390,199 @@
         initiative: Number.isFinite(initiative) ? initiative : 10,
         maxHp: Number.isFinite(maxHp) ? maxHp : 0,
         currentHp: Number.isFinite(curHp) ? curHp : 0,
-        status: statusInput.value.trim(),
+        damageTaken: 0,
         notes: notesInput.value.trim(),
-        pendingAmount: 5
+        pendingAmount: 5,
+        effects: []
       });
 
-      // Clear name, keep type for rapid entry
+      state.combatants.push(newC);
+
+      // Clear name/notes, keep type for rapid entry
       nameInput.value = "";
-      statusInput.value = "";
       notesInput.value = "";
       nameInput.focus();
 
-      ensureActive();
+      // If first combatant, reset round counters
+      if (state.combatants.length === 1){
+        state.round = 1;
+        state.turnsThisRound = 0;
+      }
+
+      // Keep order by initiative when adding (so encounter starts sensibly)
+      resortByInitiative();
+
       persistAndRender();
     }
 
     function removeCombatant(id){
       const idx = state.combatants.findIndex(c => c.id === id);
       if (idx >= 0) state.combatants.splice(idx, 1);
-      if (state.activeId === id) state.activeId = null;
-      ensureActive();
+
+      // Adjust round counter safety
+      if (state.combatants.length === 0){
+        state.round = 1;
+        state.turnsThisRound = 0;
+      } else {
+        state.turnsThisRound = Math.min(state.turnsThisRound, state.combatants.length);
+      }
+
       persistAndRender();
     }
 
     function updateCombatant(id, patch){
       const c = state.combatants.find(x => x.id === id);
       if (!c) return;
+
       Object.assign(c, patch);
 
-      // If max HP changed, clamp current HP
-      if (patch.maxHp !== undefined){
-        c.maxHp = Math.max(0, Number(c.maxHp) || 0);
-        c.currentHp = clamp(Number(c.currentHp) || 0, 0, c.maxHp);
-      }
-      if (patch.currentHp !== undefined){
-        c.currentHp = clamp(Number(c.currentHp) || 0, 0, c.maxHp);
-      }
+      // Enemy/NPC HP clamping
+      c.maxHp = Math.max(0, Number(c.maxHp) || 0);
+      c.currentHp = clamp(Number(c.currentHp) || 0, 0, c.maxHp);
 
-      persistAndRender(false);
+      // PC damage taken clamping
+      c.damageTaken = Math.max(0, Number(c.damageTaken) || 0);
+
+      // Normalize pending
+      c.pendingAmount = Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 0;
+
+      persistAndRender();
     }
 
-    function applyDamage(id){
+    function applyDamageOrAddTaken(id){
       const c = state.combatants.find(x => x.id === id);
       if (!c) return;
       const amount = Math.max(0, Number(c.pendingAmount) || 0);
-      c.currentHp = clamp(c.currentHp - amount, 0, c.maxHp);
-      persistAndRender(false);
-    }
 
-    function applyHeal(id){
-      const c = state.combatants.find(x => x.id === id);
-      if (!c) return;
-      const amount = Math.max(0, Number(c.pendingAmount) || 0);
-      c.currentHp = clamp(c.currentHp + amount, 0, c.maxHp);
-      persistAndRender(false);
-    }
-
-    function setActive(id){
-      state.activeId = id;
-      persistAndRender(false);
-    }
-
-    function nextTurn(){
-      const sorted = sortByInitiativeDesc(state.combatants);
-      if (sorted.length === 0) return;
-
-      const idx = state.activeId ? sorted.findIndex(c => c.id === state.activeId) : -1;
-      const nextIdx = idx >= 0 ? idx + 1 : 0;
-      if (nextIdx >= sorted.length){
-        state.activeId = sorted[0].id;
-        state.round += 1;
+      if (c.type === "PC"){
+        c.damageTaken = Math.max(0, c.damageTaken + amount);
       } else {
-        state.activeId = sorted[nextIdx].id;
+        c.currentHp = clamp(c.currentHp - amount, 0, c.maxHp);
       }
-      persistAndRender(false);
+
+      persistAndRender();
     }
 
-    function prevTurn(){
-      const sorted = sortByInitiativeDesc(state.combatants);
-      if (sorted.length === 0) return;
+    function applyHealOrReduceTaken(id){
+      const c = state.combatants.find(x => x.id === id);
+      if (!c) return;
+      const amount = Math.max(0, Number(c.pendingAmount) || 0);
 
-      const idx = state.activeId ? sorted.findIndex(c => c.id === state.activeId) : 0;
-      const prevIdx = idx > 0 ? idx - 1 : sorted.length - 1;
+      if (c.type === "PC"){
+        c.damageTaken = Math.max(0, c.damageTaken - amount);
+      } else {
+        c.currentHp = clamp(c.currentHp + amount, 0, c.maxHp);
+      }
 
-      const wrapped = idx === 0;
-      if (wrapped) state.round = Math.max(1, state.round - 1);
+      persistAndRender();
+    }
 
-      state.activeId = sorted[prevIdx].id;
-      persistAndRender(false);
+    function resetHpOrTaken(id){
+      const c = state.combatants.find(x => x.id === id);
+      if (!c) return;
+
+      if (c.type === "PC"){
+        c.damageTaken = 0;
+      } else {
+        c.currentHp = c.maxHp;
+      }
+
+      persistAndRender();
+    }
+
+    function addEffect(combatantId, name, turns){
+      const c = state.combatants.find(x => x.id === combatantId);
+      if (!c) return;
+
+      const effectName = String(name ?? "").trim();
+      const duration = Math.max(0, Number(turns) || 0);
+
+      if (!effectName) return;
+
+      c.effects = Array.isArray(c.effects) ? c.effects : [];
+      c.effects.push({
+        id: uuid(),
+        name: effectName,
+        remaining: duration
+      });
+
+      persistAndRender();
+    }
+
+    function removeEffect(combatantId, effectId){
+      const c = state.combatants.find(x => x.id === combatantId);
+      if (!c) return;
+
+      c.effects = (c.effects || []).filter(e => e.id !== effectId);
+      persistAndRender();
+    }
+
+    // Decrease durations when a combatant's turn comes up again.
+    // Called at start of turn for the NEW active combatant after End Turn.
+    function tickEffectsForActive(){
+      const active = state.combatants[0];
+      if (!active) return;
+
+      if (!Array.isArray(active.effects)) active.effects = [];
+
+      active.effects = active.effects
+        .map(e => ({
+          ...e,
+          remaining: Math.max(0, Number(e.remaining) || 0) > 0 ? (Number(e.remaining) - 1) : 0
+        }))
+        .filter(e => (Number(e.remaining) || 0) > 0);
+
+      // Note: effects with 0 remaining are removed automatically
+    }
+
+    function endTurn(){
+      if (state.combatants.length === 0) return;
+      if (state.combatants.length === 1){
+        // Single combatant, still tick and round counting
+        state.turnsThisRound += 1;
+        if (state.turnsThisRound >= 1){
+          state.round += 1;
+          state.turnsThisRound = 0;
+        }
+        tickEffectsForActive();
+        persistAndRender();
+        return;
+      }
+
+      // Rotate active to bottom
+      const first = state.combatants.shift();
+      state.combatants.push(first);
+
+      // New active begins turn, tick their effects
+      tickEffectsForActive();
+
+      // Round tracking: count how many End Turn presses in current round
+      state.turnsThisRound += 1;
+
+      // A "round" completes after everyone has ended a turn once
+      if (state.turnsThisRound >= state.combatants.length){
+        state.round += 1;
+        state.turnsThisRound = 0;
+      }
+
+      persistAndRender();
+    }
+
+    function resortByInitiative(){
+      if (state.combatants.length === 0) return;
+
+      // Keep current active at top, but sort the rest by initiative
+      const active = state.combatants[0] ?? null;
+      const rest = state.combatants.slice(1);
+
+      const sortedRest = sortByInitiativeDesc(rest);
+
+      // If no active (should not happen), just sort all
+      if (!active){
+        state.combatants = sortByInitiativeDesc(state.combatants);
+      } else {
+        state.combatants = [active, ...sortedRest];
+      }
     }
 
     function exportJson(){
@@ -427,60 +601,24 @@
 
       if (!parsed || !Array.isArray(parsed.combatants)) return;
 
-      state.combatants = parsed.combatants.map(c => ({
-        id: String(c.id ?? uuid()),
-        baseName: String(c.baseName ?? c.displayName ?? "Unknown"),
-        displayName: String(c.displayName ?? c.baseName ?? "Unknown"),
-        type: (c.type === "PC" || c.type === "Enemy" || c.type === "NPC") ? c.type : "Enemy",
-        initiative: Number(c.initiative) || 0,
-        maxHp: Math.max(0, Number(c.maxHp) || 0),
-        currentHp: 0,
-        status: String(c.status ?? ""),
-        notes: String(c.notes ?? ""),
-        pendingAmount: Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 5
-      }));
-
-      for (const c of state.combatants){
-        c.currentHp = clamp(Number(parsed.combatants.find(x => String(x.id) === c.id)?.currentHp) || 0, 0, c.maxHp);
-      }
-
-      state.activeId = parsed.activeId ? String(parsed.activeId) : null;
+      state.combatants = parsed.combatants.map(normalizeCombatant);
       state.round = Number.isFinite(Number(parsed.round)) ? Math.max(1, Number(parsed.round)) : 1;
+      state.turnsThisRound = Number.isFinite(Number(parsed.turnsThisRound)) ? Math.max(0, Number(parsed.turnsThisRound)) : 0;
 
-      ensureActive();
+      ensureState();
       persistAndRender();
     }
 
-    function persistAndRender(forceSort = true){
-      saveState(state);
-      render(forceSort);
-    }
-
-    function render(forceSort = true){
-      ensureActive();
-
-      const sorted = sortByInitiativeDesc(state.combatants);
-      const filter = filterInput.value;
-      const s = searchInput.value.trim().toLowerCase();
-
-      const visible = sorted.filter(c => {
-        if (filter !== "All" && c.type !== filter) return false;
-        if (!s) return true;
-        return (
-          c.displayName.toLowerCase().includes(s) ||
-          (c.status || "").toLowerCase().includes(s) ||
-          (c.notes || "").toLowerCase().includes(s)
-        );
-      });
+    function render(){
+      ensureState();
 
       roundEl.textContent = String(state.round);
       countEl.textContent = String(state.combatants.length);
 
-      prevBtn.disabled = sorted.length === 0;
-      nextBtn.disabled = sorted.length === 0;
+      endTurnBtn.disabled = state.combatants.length === 0;
       exportBtn.disabled = state.combatants.length === 0;
 
-      if (sorted.length === 0){
+      if (state.combatants.length === 0){
         emptyEl.style.display = "";
         tableEl.style.display = "none";
         hintEl.style.display = "none";
@@ -488,20 +626,45 @@
         return;
       }
 
+      const filter = filterInput.value;
+      const s = searchInput.value.trim().toLowerCase();
+
+      const visible = state.combatants.filter(c => {
+        if (filter !== "All" && c.type !== filter) return false;
+
+        if (!s) return true;
+
+        const effectsText = (c.effects || []).map(e => `${e.name} ${e.remaining}`).join(" ").toLowerCase();
+        return (
+          c.displayName.toLowerCase().includes(s) ||
+          (c.notes || "").toLowerCase().includes(s) ||
+          effectsText.includes(s)
+        );
+      });
+
       emptyEl.style.display = "none";
       tableEl.style.display = "";
       hintEl.style.display = "";
 
       tableEl.innerHTML = "";
-      for (const c of visible){
-        const isActive = c.id === state.activeId;
-        const isDown = Number(c.currentHp) <= 0;
+
+      for (let i = 0; i < visible.length; i++){
+        const c = visible[i];
+        const isActive = (state.combatants[0] && c.id === state.combatants[0].id);
+        const isDown = (c.type !== "PC") && (Number(c.currentHp) <= 0);
 
         const row = document.createElement("div");
         row.className = `row${isActive ? " active" : ""}${isDown ? " down" : ""}`;
         row.tabIndex = 0;
         row.role = "button";
-        row.addEventListener("click", () => setActive(c.id));
+        row.addEventListener("click", () => {
+          // Clicking sets that combatant as active by rotating queue until they're at top.
+          // This keeps your "active always at top" behavior intact.
+          const idx = state.combatants.findIndex(x => x.id === c.id);
+          if (idx <= 0) return;
+          state.combatants = state.combatants.slice(idx).concat(state.combatants.slice(0, idx));
+          persistAndRender();
+        });
 
         // Name/status cell
         const nameCell = document.createElement("div");
@@ -513,7 +676,6 @@
         const badgeType = document.createElement("span");
         badgeType.className = `badge ${String(c.type).toLowerCase()}`;
         badgeType.textContent = c.type;
-
         badgeRow.appendChild(badgeType);
 
         if (isActive){
@@ -530,23 +692,78 @@
           badgeRow.appendChild(b);
         }
 
-        const nameInputInline = document.createElement("input");
-        nameInputInline.className = "inline";
-        nameInputInline.value = c.displayName;
-        nameInputInline.addEventListener("click", (e) => e.stopPropagation());
-        nameInputInline.addEventListener("input", () => updateCombatant(c.id, { displayName: nameInputInline.value }));
+        const nameInline = document.createElement("input");
+        nameInline.className = "inline";
+        nameInline.value = c.displayName;
+        nameInline.addEventListener("click", (e) => e.stopPropagation());
+        nameInline.addEventListener("input", () => updateCombatant(c.id, { displayName: nameInline.value }));
 
-        const statusInline = document.createElement("input");
-        statusInline.className = "inline";
-        statusInline.style.opacity = "0.9";
-        statusInline.placeholder = "Status effects...";
-        statusInline.value = c.status ?? "";
-        statusInline.addEventListener("click", (e) => e.stopPropagation());
-        statusInline.addEventListener("input", () => updateCombatant(c.id, { status: statusInline.value }));
+        const effectsWrap = document.createElement("div");
+        effectsWrap.className = "effectsWrap";
+
+        const effectChips = document.createElement("div");
+        effectChips.className = "effectChips";
+
+        const effects = Array.isArray(c.effects) ? c.effects : [];
+        if (effects.length === 0){
+          const none = document.createElement("div");
+          none.className = "small";
+          none.textContent = "No timed status effects.";
+          effectsWrap.appendChild(none);
+        } else {
+          for (const eff of effects){
+            const chip = document.createElement("span");
+            chip.className = "chip";
+            chip.textContent = `${eff.name} (${eff.remaining})`;
+
+            const x = document.createElement("button");
+            x.type = "button";
+            x.title = "Remove effect";
+            x.textContent = "x";
+            x.addEventListener("click", (e) => {
+              e.stopPropagation();
+              removeEffect(c.id, eff.id);
+            });
+
+            chip.appendChild(x);
+            effectChips.appendChild(chip);
+          }
+          effectsWrap.appendChild(effectChips);
+        }
+
+        const addEffectRow = document.createElement("div");
+        addEffectRow.className = "addEffectRow";
+
+        const effName = document.createElement("input");
+        effName.placeholder = "Add effect (ex: Poisoned)";
+        effName.addEventListener("click", (e) => e.stopPropagation());
+
+        const effTurns = document.createElement("input");
+        effTurns.placeholder = "Turns";
+        effTurns.inputMode = "numeric";
+        effTurns.value = "1";
+        effTurns.addEventListener("click", (e) => e.stopPropagation());
+
+        const effAddBtn = document.createElement("button");
+        effAddBtn.type = "button";
+        effAddBtn.className = "ok";
+        effAddBtn.textContent = "Add";
+        effAddBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          addEffect(c.id, effName.value, effTurns.value);
+          effName.value = "";
+          effTurns.value = "1";
+        });
+
+        addEffectRow.appendChild(effName);
+        addEffectRow.appendChild(effTurns);
+        addEffectRow.appendChild(effAddBtn);
+
+        effectsWrap.appendChild(addEffectRow);
 
         nameCell.appendChild(badgeRow);
-        nameCell.appendChild(nameInputInline);
-        nameCell.appendChild(statusInline);
+        nameCell.appendChild(nameInline);
+        nameCell.appendChild(effectsWrap);
 
         // Initiative
         const initCell = document.createElement("div");
@@ -559,33 +776,44 @@
         initBox.addEventListener("input", () => updateCombatant(c.id, { initiative: Number(initBox.value) || 0 }));
         initCell.appendChild(initBox);
 
-        // HP
+        // HP or Damage Taken (PC)
         const hpCell = document.createElement("div");
         hpCell.className = "cell hp";
-        hpCell.innerHTML = "<label>HP</label>";
-        const hpLine = document.createElement("div");
-        hpLine.className = "hpLine";
 
-        const cur = document.createElement("input");
-        cur.inputMode = "numeric";
-        cur.value = String(c.currentHp ?? 0);
-        cur.addEventListener("click", (e) => e.stopPropagation());
-        cur.addEventListener("input", () => updateCombatant(c.id, { currentHp: Number(cur.value) || 0 }));
+        if (c.type === "PC"){
+          hpCell.innerHTML = "<label>Damage Taken (PC)</label>";
+          const dmgTaken = document.createElement("input");
+          dmgTaken.inputMode = "numeric";
+          dmgTaken.value = String(c.damageTaken ?? 0);
+          dmgTaken.addEventListener("click", (e) => e.stopPropagation());
+          dmgTaken.addEventListener("input", () => updateCombatant(c.id, { damageTaken: Number(dmgTaken.value) || 0 }));
+          hpCell.appendChild(dmgTaken);
+        } else {
+          hpCell.innerHTML = "<label>HP</label>";
+          const hpLine = document.createElement("div");
+          hpLine.className = "hpLine";
 
-        const slash = document.createElement("span");
-        slash.className = "slash";
-        slash.textContent = "/";
+          const cur = document.createElement("input");
+          cur.inputMode = "numeric";
+          cur.value = String(c.currentHp ?? 0);
+          cur.addEventListener("click", (e) => e.stopPropagation());
+          cur.addEventListener("input", () => updateCombatant(c.id, { currentHp: Number(cur.value) || 0 }));
 
-        const max = document.createElement("input");
-        max.inputMode = "numeric";
-        max.value = String(c.maxHp ?? 0);
-        max.addEventListener("click", (e) => e.stopPropagation());
-        max.addEventListener("input", () => updateCombatant(c.id, { maxHp: Number(max.value) || 0 }));
+          const slash = document.createElement("span");
+          slash.className = "slash";
+          slash.textContent = "/";
 
-        hpLine.appendChild(cur);
-        hpLine.appendChild(slash);
-        hpLine.appendChild(max);
-        hpCell.appendChild(hpLine);
+          const max = document.createElement("input");
+          max.inputMode = "numeric";
+          max.value = String(c.maxHp ?? 0);
+          max.addEventListener("click", (e) => e.stopPropagation());
+          max.addEventListener("input", () => updateCombatant(c.id, { maxHp: Number(max.value) || 0 }));
+
+          hpLine.appendChild(cur);
+          hpLine.appendChild(slash);
+          hpLine.appendChild(max);
+          hpCell.appendChild(hpLine);
+        }
 
         // Amount
         const amtCell = document.createElement("div");
@@ -597,7 +825,10 @@
         amt.addEventListener("click", (e) => e.stopPropagation());
         amt.addEventListener("input", () => updateCombatant(c.id, { pendingAmount: Number(amt.value) || 0 }));
         amt.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") applyDamage(c.id);
+          if (e.key === "Enter") {
+            e.stopPropagation();
+            applyDamageOrAddTaken(c.id);
+          }
         });
         amtCell.appendChild(amt);
 
@@ -610,19 +841,19 @@
         rowActions.addEventListener("click", (e) => e.stopPropagation());
 
         const dmgBtn = document.createElement("button");
-        dmgBtn.title = "Damage";
+        dmgBtn.title = (c.type === "PC") ? "Add Damage Taken" : "Damage";
         dmgBtn.textContent = "⚔";
-        dmgBtn.addEventListener("click", () => applyDamage(c.id));
+        dmgBtn.addEventListener("click", () => applyDamageOrAddTaken(c.id));
 
         const healBtn = document.createElement("button");
-        healBtn.title = "Heal";
+        healBtn.title = (c.type === "PC") ? "Reduce Damage Taken (healing)" : "Heal";
         healBtn.textContent = "✚";
-        healBtn.addEventListener("click", () => applyHeal(c.id));
+        healBtn.addEventListener("click", () => applyHealOrReduceTaken(c.id));
 
-        const resetHpBtn = document.createElement("button");
-        resetHpBtn.title = "Reset HP to Max";
-        resetHpBtn.textContent = "↺";
-        resetHpBtn.addEventListener("click", () => updateCombatant(c.id, { currentHp: c.maxHp }));
+        const resetBtnMini = document.createElement("button");
+        resetBtnMini.title = (c.type === "PC") ? "Reset Damage Taken to 0" : "Reset HP to Max";
+        resetBtnMini.textContent = "↺";
+        resetBtnMini.addEventListener("click", () => resetHpOrTaken(c.id));
 
         const delBtn = document.createElement("button");
         delBtn.className = "danger";
@@ -632,7 +863,7 @@
 
         rowActions.appendChild(dmgBtn);
         rowActions.appendChild(healBtn);
-        rowActions.appendChild(resetHpBtn);
+        rowActions.appendChild(resetBtnMini);
         rowActions.appendChild(delBtn);
         actCell.appendChild(rowActions);
 
@@ -657,16 +888,17 @@
         tableEl.appendChild(row);
       }
 
-      const activeName = (sorted.find(c => c.id === state.activeId)?.displayName) ?? "None";
-      hintEl.textContent = `Tip: Click a row to set the active turn. Press Enter in the Amount box to apply damage. Active: ${activeName}`;
+      const activeName = state.combatants[0]?.displayName ?? "None";
+      hintEl.textContent =
+        `End Turn rotates the list so the next combatant is always on top. ` +
+        `Timed effects tick down when a combatant becomes active. Active: ${activeName}`;
     }
 
     // Events
     addBtn.addEventListener("click", addCombatant);
     nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addCombatant(); });
 
-    prevBtn.addEventListener("click", prevTurn);
-    nextBtn.addEventListener("click", nextTurn);
+    endTurnBtn.addEventListener("click", endTurn);
 
     exportBtn.addEventListener("click", exportJson);
 
@@ -678,24 +910,24 @@
 
     resetBtn.addEventListener("click", () => {
       state.combatants = [];
-      state.activeId = null;
       state.round = 1;
+      state.turnsThisRound = 0;
       clearState();
-      render();
+      persistAndRender();
     });
 
-    filterInput.addEventListener("change", () => render(false));
-    searchInput.addEventListener("input", () => render(false));
+    filterInput.addEventListener("change", () => render());
+    searchInput.addEventListener("input", () => render());
 
     sortBtn.addEventListener("click", () => {
-      // Sorting is always computed at render-time, so this is mostly a UX button.
-      render(true);
+      // Re-sort by initiative but keep current active at top
+      resortByInitiative();
+      persistAndRender();
     });
 
-    // Initial render
-    ensureActive();
+    // Initial load
+    ensureState();
     persistAndRender();
   </script>
 </body>
 </html>
-
