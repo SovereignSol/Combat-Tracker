@@ -18,12 +18,7 @@
       color:var(--text);
     }
 
-    .container{
-      max-width:1100px;
-      margin:0 auto;
-      padding:20px;
-      overflow-x:hidden;
-    }
+    .container{ max-width:1100px; margin:0 auto; padding:20px; overflow-x:hidden; }
 
     header{
       display:flex;
@@ -87,9 +82,10 @@
       font-size:12px;
     }
     .span2{ grid-column: span 2; }
+    .span3{ grid-column: span 3; }
     @media (max-width: 1000px){
       .grid{ grid-template-columns: repeat(2, 1fr); }
-      .span2{ grid-column: span 2; }
+      .span2, .span3{ grid-column: span 2; }
     }
 
     .listHeader{
@@ -117,10 +113,10 @@
       grid-template-columns:
         minmax(260px, 2.2fr)
         76px
-        160px
+        170px
         86px
         180px
-        minmax(180px, 1.4fr);
+        minmax(180px, 1.2fr);
       gap:10px;
       padding:10px;
       border-radius:14px;
@@ -130,7 +126,7 @@
       overflow:hidden;
     }
 
-    /* Stronger type cues via left trim */
+    /* Left trim for quick type recognition */
     .row::before{
       content:"";
       position:absolute;
@@ -189,13 +185,9 @@
     .badge.boss{ border-color: rgba(255,184,107,0.7); color: rgba(255,184,107,0.95); }
     .badge.turn{ border-color: rgba(122,162,255,0.5); color: var(--text); background: rgba(122,162,255,0.12); }
     .badge.downBadge{ border-color: rgba(255,107,107,0.5); color: var(--text); background: rgba(255,107,107,0.12); }
+    .badge.conc{ border-color: rgba(122,162,255,0.45); color: var(--text); background: rgba(122,162,255,0.10); }
 
-    .rowActions{
-      display:flex;
-      gap:8px;
-      align-items:flex-end;
-      flex-wrap:wrap;
-    }
+    .rowActions{ display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
     .rowActions button{
       width:42px;
       padding:8px 0;
@@ -251,6 +243,52 @@
     }
 
     .cell.init input, .cell.amt input{ text-align:center; }
+
+    .inlineRow{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+      margin-top:6px;
+    }
+    .check{
+      display:inline-flex;
+      gap:8px;
+      align-items:center;
+      user-select:none;
+      color:var(--muted);
+      font-size:12px;
+    }
+    .check input{ width:auto; }
+    .miniBtn{
+      padding:8px 10px;
+      border-radius:10px;
+      white-space:nowrap;
+    }
+    .rollBox{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      width:100%;
+      flex-wrap:wrap;
+    }
+    .rollBox .num{
+      width:86px;
+      text-align:center;
+    }
+    .rollBox .mod{
+      width:86px;
+      text-align:center;
+    }
+    .pill{
+      font-size:12px;
+      color:var(--muted);
+      border:1px solid var(--border);
+      padding:6px 10px;
+      border-radius:999px;
+      background:#0f1320;
+      white-space:nowrap;
+    }
   </style>
 </head>
 <body>
@@ -278,6 +316,7 @@
 
     <section class="panel">
       <h2>Add Combatant</h2>
+
       <div class="grid">
         <div class="field">
           <label>Name</label>
@@ -294,9 +333,21 @@
           </select>
         </div>
 
-        <div class="field">
-          <label>Initiative</label>
-          <input id="initInput" inputmode="numeric" value="10" />
+        <div class="field" id="countFieldWrap" style="display:block;">
+          <label>Count (Enemy only)</label>
+          <input id="countInput" inputmode="numeric" value="1" />
+        </div>
+
+        <div class="field span3">
+          <label>Initiative (or Roll)</label>
+          <div class="rollBox">
+            <input id="initInput" class="num" inputmode="numeric" value="10" title="Initiative" />
+            <button id="rollBtn" class="ok miniBtn" type="button">Roll d20</button>
+            <span class="pill" id="rollResultPill">Last roll: -</span>
+            <input id="dexModInput" class="mod" inputmode="numeric" value="0" title="Dex mod" />
+            <button id="applyRollBtn" class="primary miniBtn" type="button">Set Init = Roll + Dex</button>
+          </div>
+          <div class="small" style="margin-top:6px;">Dex mod can be negative. For Enemy Count > 1, it rolls each one.</div>
         </div>
 
         <div class="field">
@@ -314,13 +365,25 @@
           <input id="notesInput" placeholder="Optional notes" />
         </div>
 
+        <div class="field span2">
+          <label>Concentration</label>
+          <div class="inlineRow">
+            <label class="check">
+              <input id="concCheckInput" type="checkbox" />
+              Concentrating
+            </label>
+            <input id="concTextInput" placeholder="Concentrating on..." />
+          </div>
+        </div>
+
         <div class="field">
           <label>&nbsp;</label>
           <button id="addBtn" class="primary">Add</button>
         </div>
       </div>
+
       <div class="small" style="margin-top:10px;">
-        Tip: Press Enter in the Name field to add quickly. Enemies auto-number, Boss does not, PCs do not.
+        Enemies auto-number, Boss does not, PCs do not. Timed effects tick down at end of the creature’s turn.
       </div>
     </section>
 
@@ -343,7 +406,6 @@
 
       <div id="empty" class="empty">Add combatants to begin.</div>
       <div id="table" class="table" style="display:none;"></div>
-
       <div id="hint" class="footerHint" style="display:none;"></div>
     </section>
   </div>
@@ -351,10 +413,15 @@
   <script>
     "use strict";
 
-    const STORAGE_KEY = "dnd_combat_tracker_plain_v4";
+    const STORAGE_KEY = "dnd_combat_tracker_plain_v5";
 
     function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
     function uuid(){ return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`; }
+    function toNum(v, fallback=0){
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    }
+    function d20(){ return Math.floor(Math.random() * 20) + 1; }
 
     function sortByInitiativeDesc(items){
       return [...items].sort((a,b) => {
@@ -391,7 +458,6 @@
       try{ localStorage.removeItem(STORAGE_KEY); }catch{}
     }
 
-    // combatants is the CURRENT QUEUE ORDER. combatants[0] is active turn.
     const state = loadState() ?? {
       combatants: [],
       round: 1,
@@ -409,10 +475,22 @@
 
     const nameInput = document.getElementById("nameInput");
     const typeInput = document.getElementById("typeInput");
+    const countFieldWrap = document.getElementById("countFieldWrap");
+    const countInput = document.getElementById("countInput");
+
     const initInput = document.getElementById("initInput");
+    const rollBtn = document.getElementById("rollBtn");
+    const applyRollBtn = document.getElementById("applyRollBtn");
+    const dexModInput = document.getElementById("dexModInput");
+    const rollResultPill = document.getElementById("rollResultPill");
+
     const maxHpInput = document.getElementById("maxHpInput");
     const curHpInput = document.getElementById("curHpInput");
     const notesInput = document.getElementById("notesInput");
+
+    const concCheckInput = document.getElementById("concCheckInput");
+    const concTextInput = document.getElementById("concTextInput");
+
     const addBtn = document.getElementById("addBtn");
 
     const filterInput = document.getElementById("filterInput");
@@ -423,39 +501,46 @@
     const tableEl = document.getElementById("table");
     const hintEl = document.getElementById("hint");
 
+    let lastRoll = null;
+
     function normalizeCombatant(c){
       const type = (c.type === "PC" || c.type === "Enemy" || c.type === "NPC" || c.type === "Boss") ? c.type : "Enemy";
-      const maxHp = Math.max(0, Number(c.maxHp) || 0);
-      const currentHp = clamp(Number(c.currentHp) || 0, 0, maxHp);
+      const maxHp = Math.max(0, toNum(c.maxHp, 0));
+      const currentHp = clamp(toNum(c.currentHp, 0), 0, maxHp);
 
       const effects = Array.isArray(c.effects) ? c.effects : [];
       const normEffects = effects
         .map(e => ({
           id: String(e.id ?? uuid()),
           name: String(e.name ?? "").trim(),
-          remaining: Math.max(0, Number(e.remaining) || 0)
+          remaining: Math.max(0, toNum(e.remaining, 0))
         }))
         .filter(e => e.name.length > 0);
+
+      const concOn = String(c.concentrationText ?? "").trim();
 
       return {
         id: String(c.id ?? uuid()),
         baseName: String(c.baseName ?? c.displayName ?? "Unknown"),
         displayName: String(c.displayName ?? c.baseName ?? "Unknown"),
         type,
-        initiative: Number(c.initiative) || 0,
+        initiative: toNum(c.initiative, 0),
 
-        // Enemy/Boss/NPC HP (PC ignores)
+        // Enemy/Boss/NPC HP
         maxHp,
         currentHp,
 
         // PC only
-        damageTaken: Math.max(0, Number(c.damageTaken) || 0),
+        damageTaken: Math.max(0, toNum(c.damageTaken, 0)),
 
         notes: String(c.notes ?? ""),
 
         pendingAmount: Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 5,
 
-        effects: normEffects
+        effects: normEffects,
+
+        concentrating: Boolean(c.concentrating),
+        concentrationText: concOn
       };
     }
 
@@ -487,41 +572,88 @@
       state.combatants = active ? [active, ...sortedRest] : sortByInitiativeDesc(state.combatants);
     }
 
+    function updateCountVisibility(){
+      const t = typeInput.value;
+      countFieldWrap.style.display = (t === "Enemy") ? "block" : "none";
+    }
+
+    function buildCombatant({ baseName, type, initiative, maxHp, curHp, notes, concentrating, concentrationText }){
+      const existingNames = state.combatants.map(c => c.displayName);
+
+      const displayName = (type === "Enemy")
+        ? nextDisplayName(baseName, existingNames)
+        : baseName;
+
+      return normalizeCombatant({
+        id: uuid(),
+        baseName,
+        displayName,
+        type,
+        initiative,
+        maxHp,
+        currentHp: curHp,
+        damageTaken: 0,
+        notes,
+        pendingAmount: 5,
+        effects: [],
+        concentrating,
+        concentrationText
+      });
+    }
+
     function addCombatant(){
       const baseName = nameInput.value.trim();
       if (!baseName) return;
 
       const type = typeInput.value;
-      const initiative = Number(initInput.value);
+      const dexMod = toNum(dexModInput.value, 0);
 
-      const existingNames = state.combatants.map(c => c.displayName);
+      const maxHp = Math.max(0, toNum(maxHpInput.value, 0));
+      const curHp = clamp(toNum(curHpInput.value, 0), 0, maxHp);
 
-      // Only "Enemy" auto-numbers, Boss never does.
-      const displayName = (type === "Enemy")
-        ? nextDisplayName(baseName, existingNames)
-        : baseName;
+      const notes = notesInput.value.trim();
+      const concentrating = Boolean(concCheckInput.checked);
+      const concentrationText = concTextInput.value.trim();
 
-      const maxHp = Math.max(0, Number(maxHpInput.value));
-      const curHp = clamp(Number(curHpInput.value), 0, maxHp);
+      let count = 1;
+      if (type === "Enemy"){
+        count = clamp(Math.floor(toNum(countInput.value, 1)), 1, 50);
+      }
 
-      const newC = normalizeCombatant({
-        id: uuid(),
-        baseName,
-        displayName,
-        type,
-        initiative: Number.isFinite(initiative) ? initiative : 10,
-        maxHp: Number.isFinite(maxHp) ? maxHp : 0,
-        currentHp: Number.isFinite(curHp) ? curHp : 0,
-        damageTaken: 0,
-        notes: notesInput.value.trim(),
-        pendingAmount: 5,
-        effects: []
-      });
+      // Initiative behavior:
+      // - If Enemy count > 1: roll each one (d20 + dex), unless user manually typed init and never rolled.
+      // - If count == 1: use initInput as-is (unless user clicked "Set Init = Roll + Dex" which changes initInput).
+      const baseInit = toNum(initInput.value, 10);
 
-      state.combatants.push(newC);
+      for (let i = 0; i < count; i++){
+        let initiative = baseInit;
 
+        if (type === "Enemy" && count > 1){
+          // Roll each enemy if user has rolled at least once this session, or if they want randomness by default.
+          // Here we always roll each one to match typical table behavior.
+          const roll = d20();
+          initiative = roll + dexMod;
+        }
+
+        const c = buildCombatant({
+          baseName,
+          type,
+          initiative,
+          maxHp,
+          curHp,
+          notes,
+          concentrating,
+          concentrationText
+        });
+
+        state.combatants.push(c);
+      }
+
+      // Clear some fields for rapid entry
       nameInput.value = "";
       notesInput.value = "";
+      concCheckInput.checked = false;
+      concTextInput.value = "";
       nameInput.focus();
 
       if (state.combatants.length === 1){
@@ -552,10 +684,13 @@
 
       Object.assign(c, patch);
 
-      c.maxHp = Math.max(0, Number(c.maxHp) || 0);
-      c.currentHp = clamp(Number(c.currentHp) || 0, 0, c.maxHp);
-      c.damageTaken = Math.max(0, Number(c.damageTaken) || 0);
+      c.maxHp = Math.max(0, toNum(c.maxHp, 0));
+      c.currentHp = clamp(toNum(c.currentHp, 0), 0, c.maxHp);
+      c.damageTaken = Math.max(0, toNum(c.damageTaken, 0));
       c.pendingAmount = Number.isFinite(Number(c.pendingAmount)) ? Number(c.pendingAmount) : 0;
+
+      c.concentrating = Boolean(c.concentrating);
+      c.concentrationText = String(c.concentrationText ?? "").trim();
 
       persistAndRender();
     }
@@ -563,7 +698,7 @@
     function applyDamageOrAddTaken(id){
       const c = state.combatants.find(x => x.id === id);
       if (!c) return;
-      const amount = Math.max(0, Number(c.pendingAmount) || 0);
+      const amount = Math.max(0, toNum(c.pendingAmount, 0));
 
       if (c.type === "PC"){
         c.damageTaken = Math.max(0, c.damageTaken + amount);
@@ -576,7 +711,7 @@
     function applyHealOrReduceTaken(id){
       const c = state.combatants.find(x => x.id === id);
       if (!c) return;
-      const amount = Math.max(0, Number(c.pendingAmount) || 0);
+      const amount = Math.max(0, toNum(c.pendingAmount, 0));
 
       if (c.type === "PC"){
         c.damageTaken = Math.max(0, c.damageTaken - amount);
@@ -603,7 +738,7 @@
       if (!c) return;
 
       const effectName = String(name ?? "").trim();
-      const duration = Math.max(0, Number(turns) || 0);
+      const duration = Math.max(0, Math.floor(toNum(turns, 0)));
       if (!effectName) return;
 
       c.effects = Array.isArray(c.effects) ? c.effects : [];
@@ -620,22 +755,26 @@
       persistAndRender();
     }
 
-    // Called at start of turn for the NEW active combatant after End Turn.
-    function tickEffectsForActive(){
+    // End-of-turn ticking: decrease durations for the ACTIVE creature when End Turn is pressed.
+    function tickEffectsEndOfTurnForActive(){
       const active = state.combatants[0];
       if (!active) return;
 
       if (!Array.isArray(active.effects)) active.effects = [];
+
       active.effects = active.effects
         .map(e => ({
           ...e,
-          remaining: (Math.max(0, Number(e.remaining) || 0) > 0) ? (Number(e.remaining) - 1) : 0
+          remaining: Math.max(0, toNum(e.remaining, 0) - 1)
         }))
-        .filter(e => (Number(e.remaining) || 0) > 0);
+        .filter(e => toNum(e.remaining, 0) > 0);
     }
 
     function endTurn(){
       if (state.combatants.length === 0) return;
+
+      // Tick effects at END of the active creature's turn (your preference).
+      tickEffectsEndOfTurnForActive();
 
       if (state.combatants.length === 1){
         state.turnsThisRound += 1;
@@ -643,15 +782,12 @@
           state.round += 1;
           state.turnsThisRound = 0;
         }
-        tickEffectsForActive();
         persistAndRender();
         return;
       }
 
       const first = state.combatants.shift();
       state.combatants.push(first);
-
-      tickEffectsForActive();
 
       state.turnsThisRound += 1;
       if (state.turnsThisRound >= state.combatants.length){
@@ -710,10 +846,12 @@
         if (!s) return true;
 
         const effectsText = (c.effects || []).map(e => `${e.name} ${e.remaining}`).join(" ").toLowerCase();
+        const concText = `${c.concentrating ? "concentration " : ""}${c.concentrationText || ""}`.toLowerCase();
         return (
           c.displayName.toLowerCase().includes(s) ||
           (c.notes || "").toLowerCase().includes(s) ||
-          effectsText.includes(s)
+          effectsText.includes(s) ||
+          concText.includes(s)
         );
       });
 
@@ -739,7 +877,7 @@
           persistAndRender();
         });
 
-        // Name + Effects
+        // Name + Effects + Concentration
         const nameCell = document.createElement("div");
         nameCell.className = "cell name";
 
@@ -765,11 +903,41 @@
           badgeRow.appendChild(b);
         }
 
+        if (c.concentrating){
+          const b = document.createElement("span");
+          b.className = "badge conc";
+          b.textContent = "CONC";
+          badgeRow.appendChild(b);
+        }
+
         const nameInline = document.createElement("input");
         nameInline.className = "inline";
         nameInline.value = c.displayName;
         nameInline.addEventListener("click", (e) => e.stopPropagation());
         nameInline.addEventListener("input", () => updateCombatant(c.id, { displayName: nameInline.value }));
+
+        const concRow = document.createElement("div");
+        concRow.className = "inlineRow";
+        concRow.addEventListener("click", (e) => e.stopPropagation());
+
+        const concLabel = document.createElement("label");
+        concLabel.className = "check";
+        const concCb = document.createElement("input");
+        concCb.type = "checkbox";
+        concCb.checked = Boolean(c.concentrating);
+        concCb.addEventListener("change", () => updateCombatant(c.id, { concentrating: concCb.checked }));
+        concLabel.appendChild(concCb);
+        concLabel.appendChild(document.createTextNode(" Concentrating"));
+
+        const concText = document.createElement("input");
+        concText.placeholder = "Concentrating on...";
+        concText.value = c.concentrationText ?? "";
+        concText.disabled = !Boolean(c.concentrating);
+        concText.addEventListener("input", () => updateCombatant(c.id, { concentrationText: concText.value }));
+        concCb.addEventListener("change", () => { concText.disabled = !concCb.checked; });
+
+        concRow.appendChild(concLabel);
+        concRow.appendChild(concText);
 
         const effectsWrap = document.createElement("div");
         effectsWrap.className = "effectsWrap";
@@ -841,6 +1009,7 @@
 
         nameCell.appendChild(badgeRow);
         nameCell.appendChild(nameInline);
+        nameCell.appendChild(concRow);
         nameCell.appendChild(effectsWrap);
 
         // Initiative (tight)
@@ -851,7 +1020,7 @@
         initBox.inputMode = "numeric";
         initBox.value = String(c.initiative ?? 0);
         initBox.addEventListener("click", (e) => e.stopPropagation());
-        initBox.addEventListener("input", () => updateCombatant(c.id, { initiative: Number(initBox.value) || 0 }));
+        initBox.addEventListener("input", () => updateCombatant(c.id, { initiative: toNum(initBox.value, 0) }));
         initCell.appendChild(initBox);
 
         // HP (Enemy/Boss/NPC) or Damage Taken (PC)
@@ -864,7 +1033,7 @@
           dmgTaken.inputMode = "numeric";
           dmgTaken.value = String(c.damageTaken ?? 0);
           dmgTaken.addEventListener("click", (e) => e.stopPropagation());
-          dmgTaken.addEventListener("input", () => updateCombatant(c.id, { damageTaken: Number(dmgTaken.value) || 0 }));
+          dmgTaken.addEventListener("input", () => updateCombatant(c.id, { damageTaken: toNum(dmgTaken.value, 0) }));
           hpCell.appendChild(dmgTaken);
         } else {
           hpCell.innerHTML = "<label>HP</label>";
@@ -876,7 +1045,7 @@
           cur.inputMode = "numeric";
           cur.value = String(c.currentHp ?? 0);
           cur.addEventListener("click", (e) => e.stopPropagation());
-          cur.addEventListener("input", () => updateCombatant(c.id, { currentHp: Number(cur.value) || 0 }));
+          cur.addEventListener("input", () => updateCombatant(c.id, { currentHp: toNum(cur.value, 0) }));
 
           const slash = document.createElement("span");
           slash.className = "slash";
@@ -886,7 +1055,7 @@
           max.inputMode = "numeric";
           max.value = String(c.maxHp ?? 0);
           max.addEventListener("click", (e) => e.stopPropagation());
-          max.addEventListener("input", () => updateCombatant(c.id, { maxHp: Number(max.value) || 0 }));
+          max.addEventListener("input", () => updateCombatant(c.id, { maxHp: toNum(max.value, 0) }));
 
           hpLine.appendChild(cur);
           hpLine.appendChild(slash);
@@ -902,7 +1071,7 @@
         amt.inputMode = "numeric";
         amt.value = String(c.pendingAmount ?? 0);
         amt.addEventListener("click", (e) => e.stopPropagation());
-        amt.addEventListener("input", () => updateCombatant(c.id, { pendingAmount: Number(amt.value) || 0 }));
+        amt.addEventListener("input", () => updateCombatant(c.id, { pendingAmount: toNum(amt.value, 0) }));
         amt.addEventListener("keydown", (e) => {
           if (e.key === "Enter") {
             e.stopPropagation();
@@ -970,17 +1139,34 @@
       const activeName = state.combatants[0]?.displayName ?? "None";
       hintEl.textContent =
         `End Turn rotates the list so the next combatant is always on top. ` +
-        `Timed effects tick down when a combatant becomes active. Active: ${activeName}`;
+        `Timed effects tick down at end of the active creature’s turn. Active: ${activeName}`;
+    }
+
+    // Initiative roller (Add form)
+    function doRoll(){
+      lastRoll = d20();
+      rollResultPill.textContent = `Last roll: ${lastRoll}`;
+    }
+    function applyRollToInit(){
+      if (!Number.isFinite(lastRoll)) doRoll();
+      const mod = toNum(dexModInput.value, 0);
+      initInput.value = String(toNum(lastRoll, 0) + mod);
     }
 
     // Events
     addBtn.addEventListener("click", addCombatant);
     nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addCombatant(); });
 
+    rollBtn.addEventListener("click", doRoll);
+    applyRollBtn.addEventListener("click", applyRollToInit);
+
+    typeInput.addEventListener("change", updateCountVisibility);
+    updateCountVisibility();
+
     endTurnBtn.addEventListener("click", endTurn);
     sortBtn.addEventListener("click", () => { resortByInitiative(); persistAndRender(); });
 
-    exportBtn.addEventListener("click", () => exportJson());
+    exportBtn.addEventListener("click", exportJson);
 
     importFile.addEventListener("change", async (e) => {
       const f = e.target.files && e.target.files[0];
@@ -1001,7 +1187,5 @@
 
     // Initial load
     ensureState();
-    persistAndRender();
-  </script>
-</body>
-</html>
+    persistAndRender
+::contentReference[oaicite:0]{index=0}
